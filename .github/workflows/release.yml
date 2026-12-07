@@ -1,0 +1,28 @@
+name: Release
+
+# Legt zu jeder Version in manifest.json ein GitHub-Release (und den Tag) an, falls es noch keins gibt.
+# HACS erkennt Updates an Releases. Die Release-Notizen kommen aus CHANGELOG.md.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Create release for the manifest version
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(python3 -c "import json;print(json.load(open('custom_components/ha_auto_wiki/manifest.json'))['version'])")
+          tag="v${version}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag exists already."
+            exit 0
+          fi
+          notes=$(awk -v v="$version" '$0 == "## " v {f=1; next} /^## / {f=0} f' CHANGELOG.md)
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --notes "${notes:-See CHANGELOG.md}"
