@@ -2,7 +2,7 @@
 
 > **Status: erster Entwurf (0.1.0).** Ein Blueprint zum Ausprobieren und gemeinsamen Weiterentwickeln, keine fertige Version.
 
-Auto Wiki erzeugt aus deiner Home-Assistant-Installation ein **verständliches, selbstaktualisierendes Wiki**, damit jemand anderes (oder du in einem Jahr) versteht, was die Installation macht und wie man sie weiterführt. Alles läuft **100 % lokal**, ohne KI/LLM zur Laufzeit: Die Texte entstehen deterministisch aus den Registries und den geladenen Konfigurationen.
+Auto Wiki erzeugt aus deiner Home-Assistant-Installation ein **verständliches, selbstaktualisierendes Wiki**, damit jemand anderes (oder du in einem Jahr) versteht, was die Installation macht und wie man sie weiterführt. Alles läuft **100 % lokal**, standardmäßig ohne KI/LLM zur Laufzeit (optional zuschaltbar, siehe unten): Die Texte entstehen deterministisch aus den Registries und den geladenen Konfigurationen.
 
 _English: Auto Wiki turns your Home Assistant setup into a self-updating Markdown wiki with plain-language explanations of automations, scripts and dashboards. German and English output._
 
@@ -38,6 +38,16 @@ Jede Seite endet mit `## Notizen`. Alles, was du dort hineinschreibst, bleibt be
 - Werte aus `secrets.yaml` werden auf jeder Seite durch `***` ersetzt (Home Assistant hat `!secret` beim Laden schon aufgelöst, daher dieser Schritt).
 - Zusätzlich werden Zeilen mit `password`, `token`, `api_key`, `webhook_id` u. Ä. geschwärzt; Webhook-IDs erscheinen auch im Klartext nie.
 - Das Panel ist nur für Admins sichtbar.
+
+## Optional: KI-Erklärung (Standard: aus)
+
+Der lokale, regelbasierte Text ist immer die Basis. Zusätzlich kann eine KI pro Automation/Skript einen kurzen Abschnitt **„KI-Erklärung“** ergänzen („Idee“ und „Gut zu wissen“). Aktivieren: Integration → Konfigurieren → „KI-Erklärungen ergänzen“.
+
+- **Anbieter:** Anthropic (Claude, eigener API-Schlüssel, Standardmodell `claude-haiku-5-5`) oder ein lokales, OpenAI-kompatibles Modell wie Ollama (`http://localhost:11434/v1`, kein Schlüssel nötig, die Daten verlassen dein Netzwerk nicht).
+- **Datenschutz:** Gesendet werden Name, Beschreibung, Konfiguration (YAML) und der lokale Text der einen Seite. Vorher werden Werte aus `secrets.yaml`, Passwörter, Tokens, API-Schlüssel und Webhook-IDs entfernt. Bei Anthropic verlassen die übrigen Inhalte (Entitätsnamen, Aktionen) dein Haus, bei einem lokalen Modell nicht.
+- **Zwischenspeicher:** Ergebnisse liegen pro Seite im Cache (`.storage/ha_auto_wiki_ai`) und werden nur neu erzeugt, wenn sich Konfiguration, Sprache oder Modell ändern. Pro Lauf werden höchstens so viele neue Erklärungen angefragt, wie eingestellt (Standard 25), damit die erste Runde bei vielen Automationen nicht ausufert.
+- **Kennzeichnung:** Jeder KI-Abschnitt ist als „🤖 KI-generiert (Modell, Datum)“ markiert und kann Fehler enthalten. Fällt die KI aus (Netzwerk, Schlüssel, Limit), bleibt die Seite unverändert lokal; fehlgeschlagene Seiten werden erst nach einer Stunde erneut versucht.
+- Der API-Schlüssel liegt wie bei allen HA-Integrationen unverschlüsselt in `.storage/core.config_entries`.
 
 ## Installation über HACS (Custom Repository)
 

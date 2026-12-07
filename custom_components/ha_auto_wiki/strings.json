@@ -7,15 +7,33 @@
         "data": {
           "language": "Wiki language",
           "output_dir": "Output folder (relative to /config)",
-          "show_panel": "Show the wiki in the sidebar"
+          "show_panel": "Show the wiki in the sidebar",
+          "ai_enabled": "Add AI explanations (optional, off by default)"
         },
         "data_description": {
           "output_dir": "For example “wiki”. Must be inside /config."
         }
+      },
+      "ai": {
+        "title": "AI explanations",
+        "description": "In addition to the local text, an AI can write a short explanation per automation/script. Name, configuration and the local text are sent to the provider; passwords, webhook ids and values from secrets.yaml are removed first. With a local model (e.g. Ollama, OpenAI-compatible) nothing leaves your network. Results are cached and only regenerated when something changes. They are marked as AI-generated in the wiki.",
+        "data": {
+          "ai_provider": "Provider",
+          "ai_api_key": "API key",
+          "ai_model": "Model (empty = default)",
+          "ai_base_url": "Server URL (empty = default)",
+          "ai_max_per_run": "Max. new explanations per run"
+        },
+        "data_description": {
+          "ai_api_key": "Only required for Anthropic. Leave empty for local models.",
+          "ai_base_url": "Anthropic: leave empty. Local model e.g. http://localhost:11434/v1"
+        }
       }
     },
     "error": {
-      "invalid_output_dir": "Please enter a sub folder of /config, e.g. “wiki”."
+      "invalid_output_dir": "Please enter a sub folder of /config, e.g. “wiki”.",
+      "ai_key_required": "An API key is required for Anthropic.",
+      "ai_url_invalid": "Please enter an address starting with http:// or https://."
     },
     "abort": {
       "already_configured": "Auto Wiki is already set up.",
@@ -29,12 +47,30 @@
         "data": {
           "language": "Wiki language",
           "output_dir": "Output folder (relative to /config)",
-          "show_panel": "Show the wiki in the sidebar"
+          "show_panel": "Show the wiki in the sidebar",
+          "ai_enabled": "Add AI explanations (optional, off by default)"
+        }
+      },
+      "ai": {
+        "title": "AI explanations",
+        "description": "In addition to the local text, an AI can write a short explanation per automation/script. Name, configuration and the local text are sent to the provider; passwords, webhook ids and values from secrets.yaml are removed first. With a local model (e.g. Ollama, OpenAI-compatible) nothing leaves your network. Results are cached and only regenerated when something changes. They are marked as AI-generated in the wiki.",
+        "data": {
+          "ai_provider": "Provider",
+          "ai_api_key": "API key",
+          "ai_model": "Model (empty = default)",
+          "ai_base_url": "Server URL (empty = default)",
+          "ai_max_per_run": "Max. new explanations per run"
+        },
+        "data_description": {
+          "ai_api_key": "Only required for Anthropic. Leave empty for local models.",
+          "ai_base_url": "Anthropic: leave empty. Local model e.g. http://localhost:11434/v1"
         }
       }
     },
     "error": {
-      "invalid_output_dir": "Please enter a sub folder of /config, e.g. “wiki”."
+      "invalid_output_dir": "Please enter a sub folder of /config, e.g. “wiki”.",
+      "ai_key_required": "An API key is required for Anthropic.",
+      "ai_url_invalid": "Please enter an address starting with http:// or https://."
     }
   },
   "selector": {
@@ -42,6 +78,12 @@
       "options": {
         "de": "German",
         "en": "English"
+      }
+    },
+    "ai_provider": {
+      "options": {
+        "anthropic": "Anthropic (Claude, own API key)",
+        "openai_compatible": "Local/OpenAI-compatible model (e.g. Ollama)"
       }
     }
   },

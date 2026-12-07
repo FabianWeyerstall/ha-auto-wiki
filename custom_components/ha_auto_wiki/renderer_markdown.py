@@ -105,8 +105,11 @@ class Analyzed:
 
 
 class MarkdownRenderer:
-    def __init__(self, snapshot: Snapshot) -> None:
+    def __init__(self, snapshot: Snapshot, ai_lookup: Any = None) -> None:
+        """``ai_lookup(AiInput) -> (text, model, ts) | None`` liefert zwischengespeicherte KI-Texte."""
         self.s = snapshot
+        self._ai_lookup = ai_lookup
+        self.ai_inputs: list[Any] = []
         self.t = Translator(snapshot.language)
         self.ex = Explainer(
             self.t,
@@ -417,6 +420,7 @@ class MarkdownRenderer:
                 body += [t("purpose_derived"), ""]
         elif not desc and not a.patterns:
             body += [t("no_description"), ""]
+        body += self.ai_section(a, p)
         if a.summary:
             body += [f"## {t('in_short')}", "", a.summary, ""]
         if a.narrative:
@@ -480,6 +484,25 @@ class MarkdownRenderer:
         areas = sorted({self.s.info(e).area for e in a.entities if self.s.info(e).area} | ({item.area} if item.area else set()))
         self.add(p, a.title, item.kind, body, labels=item.labels, areas=areas,
                  dashboards=[d.title for d in dashboards])
+
+    def ai_section(self, a: Analyzed, path: str) -> list[str]:
+        """Optionaler, klar gekennzeichneter KI-Abschnitt. Ohne KI-Cache bleibt er leer."""
+        if self._ai_lookup is None:
+            return []
+        from .ai import AiInput  # noqa: PLC0415
+
+        cfg = a.item.config
+        local = "\n".join([*a.purpose, a.summary, *a.narrative])
+        item = AiInput(path=path, title=a.title, kind=a.item.kind, description=(cfg.get("description") or "").strip(),
+                       local_text=local, yaml=dump_yaml(cfg))
+        self.ai_inputs.append(item)
+        found = self._ai_lookup(item)
+        if not found:
+            return []
+        text, model, stamp = found
+        clean = "\n".join(line.lstrip("#").strip() if line.lstrip().startswith("#") else line for line in str(text).splitlines())
+        clean = clean.replace("```", "")
+        return [f"## {self.t('ai_heading')}", "", f"_{self.t('ai_label', model=model, ts=stamp)}_", "", clean.strip(), ""]
 
     def names(self, entity_ids: Any, limit: int = 8) -> str:
         names = sorted({self.s.name(e) for e in entity_ids}, key=natural)
