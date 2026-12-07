@@ -99,6 +99,13 @@ class Explainer:
         if isinstance(value, (int, float)):
             seconds = float(value)
         elif isinstance(value, dict):
+            units = ("days", "hours", "minutes", "seconds", "milliseconds")
+            if any(not _is_number(v) for v in value.values() if v is not None):
+                # Teile sind Templates/Helfer: nicht rechnen, sondern lesbar auflisten
+                labels = {"days": "d", "hours": "h", "minutes": "min", "seconds": "s", "milliseconds": "ms"}
+                return " ".join(
+                    f"{self.value(value[u])} {labels[u]}" for u in units if value.get(u) not in (None, 0, "0")
+                ) or "—"
             seconds = (
                 float(value.get("days", 0)) * 86400
                 + float(value.get("hours", 0)) * 3600
@@ -111,7 +118,7 @@ class Explainer:
             try:
                 nums = [float(p) for p in parts]
             except ValueError:
-                return value
+                return f"`{short_template(value)}`" if is_template(value) else value
             while len(nums) < 3:
                 nums.append(0.0) if len(parts) > 1 else nums.insert(0, 0.0)
             seconds = nums[0] * 3600 + nums[1] * 60 + nums[2]
@@ -434,7 +441,9 @@ class Explainer:
         return (", ".join(parts) + ".") if parts else ""
 
 
-def _is_number(value: str) -> bool:
+def _is_number(value: Any) -> bool:
+    if isinstance(value, bool):
+        return False
     try:
         float(value)
     except (TypeError, ValueError):

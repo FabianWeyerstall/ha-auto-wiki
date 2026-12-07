@@ -144,23 +144,30 @@ def _collect_scriptlike(hass, kind, ent_reg, label_reg, area_name) -> list[Scrip
         raw = getattr(entity, "raw_config", None)
         if not isinstance(raw, dict):
             continue
-        entry = ent_reg.async_get(entity.entity_id)
-        state = hass.states.get(entity.entity_id)
-        key = getattr(entity, "unique_id", None) or raw.get("id") or ""
-        if kind == "script" and not key:
-            key = entity.entity_id.split(".", 1)[1]
-        items.append(ScriptLike(
-            kind=kind,
-            key=str(key),
-            entity_id=entity.entity_id,
-            config=dict(raw),
-            state=state.state if state else None,
-            last_triggered=_format_ts(state.attributes.get("last_triggered")) if state else None,
-            labels=_label_names(entry.labels, label_reg) if entry else [],
-            area=area_name(entry.area_id) if entry else None,
-        ))
+        try:
+            items.append(_to_item(hass, kind, entity, raw, ent_reg, label_reg, area_name))
+        except Exception:  # noqa: BLE001
+            _LOGGER.warning("%s übersprungen", entity.entity_id, exc_info=True)
     items.sort(key=lambda i: (i.alias or i.key).lower())
     return items
+
+
+def _to_item(hass, kind, entity, raw, ent_reg, label_reg, area_name) -> ScriptLike:
+    entry = ent_reg.async_get(entity.entity_id)
+    state = hass.states.get(entity.entity_id)
+    key = getattr(entity, "unique_id", None) or raw.get("id") or ""
+    if kind == "script" and not key:
+        key = entity.entity_id.split(".", 1)[1]
+    return ScriptLike(
+        kind=kind,
+        key=str(key),
+        entity_id=entity.entity_id,
+        config=dict(raw),
+        state=state.state if state else None,
+        last_triggered=_format_ts(state.attributes.get("last_triggered")) if state else None,
+        labels=_label_names(entry.labels, label_reg) if entry else [],
+        area=area_name(entry.area_id) if entry else None,
+    )
 
 
 async def _collect_dashboards(hass: HomeAssistant, language: str) -> list[Dashboard]:

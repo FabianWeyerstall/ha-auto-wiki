@@ -104,3 +104,90 @@ def test_script_sequence_summary_has_no_trigger_part():
     summary = ex().summary(scripts()[0].config)
     assert summary.startswith("Schalte **Alarm Fühler 1**")
     assert "starte den Timer **Ruhezeit Fleisch** (10 Min.)" in summary
+
+
+# ---- Regression: Jinja-Templates in Dauern/Schwellwerten (Fehler "could not convert string to float")
+CYCLE_CONFIG = {
+    "id": "zyklus",
+    "alias": "Zyklus",
+    "mode": "restart",
+    "triggers": [
+        {"trigger": "state", "entity_id": "binary_sensor.grill_online", "to": "on", "for": {"seconds": "{{ cycle1 | int }}"}},
+        {"trigger": "numeric_state", "entity_id": "sensor.grill_garraum", "above": "{{ cycle1 | int }}"},
+    ],
+    "conditions": [{"condition": "state", "entity_id": "binary_sensor.grill_online", "state": "on", "for": {"minutes": "{{ m }}"}}],
+    "actions": [
+        {"delay": {"seconds": "{{ cycle1 | int }}"}},
+        {"delay": "{{ cycle1 | int }}"},
+        {"delay": {"hours": 1, "minutes": "{{ m }}"}},
+        {"wait_template": "{{ true }}", "timeout": {"seconds": "{{ cycle1 | int }}"}},
+        {"action": "timer.start", "target": {"entity_id": "timer.bbq_ruhezeit"}, "data": {"duration": "{{ cycle1 | int }}"}},
+    ],
+}
+
+
+def test_template_durations_are_shown_as_templates_not_converted():
+    e = ex()
+    assert e.duration({"seconds": "{{ cycle1 | int }}"}) == "`{{ cycle1 | int }}` s"
+    assert e.duration("{{ cycle1 | int }}") == "`{{ cycle1 | int }}`"
+    assert e.duration({"hours": 1, "minutes": "{{ m }}"}) == "1 h `{{ m }}` min"
+    assert e.duration({"hours": 1, "minutes": 30}) == "1 Std. 30 Min."  # normale Werte unverändert
+    assert e.trigger(CYCLE_CONFIG["triggers"][0]).endswith("für `{{ cycle1 | int }}` s") or "`{{ cycle1 | int }}` s" in e.trigger(CYCLE_CONFIG["triggers"][0])
+    assert "`{{ cycle1 | int }}`" in e.trigger(CYCLE_CONFIG["triggers"][1])
+    assert "`{{ cycle1 | int }}`" in e.summary(CYCLE_CONFIG)
+
+
+def test_full_page_for_automation_with_template_durations():
+    from custom_components.ha_auto_wiki.renderer_markdown import MarkdownRenderer
+    from custom_components.ha_auto_wiki.model import ScriptLike
+    from .mock_data import snapshot
+
+    snap = snapshot()
+    snap.automations.append(ScriptLike("automation", "zyklus", "automation.zyklus", CYCLE_CONFIG, "on"))
+    pages = {p.path: p.text for p in MarkdownRenderer(snap).render()}
+    text = pages["automations/zyklus.md"]
+    assert "`{{ cycle1 | int }}`" in text
+    assert "⚠️" not in text  # kein Fehlerhinweis nötig
+
+
+def test_one_broken_automation_never_breaks_the_run(monkeypatch):
+    from custom_components.ha_auto_wiki import explain
+    from custom_components.ha_auto_wiki.model import ScriptLike
+    from custom_components.ha_auto_wiki.renderer_markdown import MarkdownRenderer
+    from .mock_data import snapshot
+
+    snap = snapshot()
+    snap.automations.append(ScriptLike("automation", "kaputt", "automation.kaputt", {
+        "alias": "Kaputt", "triggers": [{"trigger": "state", "entity_id": "light.flur", "to": "on"}],
+        "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.flur"}}],
+    }, "on"))
+    original = explain.Explainer.trigger
+
+    def boom(self, trig):
+        if isinstance(trig, dict) and trig.get("entity_id") == "light.flur":
+            raise ValueError("kaputt!")
+        return original(self, trig)
+
+    monkeypatch.setattr(explain.Explainer, "trigger", boom)
+    pages = {p.path: p.text for p in MarkdownRenderer(snap).render()}
+    broken = pages["automations/kaputt.md"]
+    assert "⚠️" in broken and "kaputt!" in broken
+    assert "```yaml" in broken  # Konfiguration bleibt lesbar
+    assert "automations/1700000000001.md" in pages  # alle anderen Seiten sind da
+    assert "index.md" in pages and "[Kaputt]" in pages["automations/index.md"]
+
+
+def test_page_level_failure_creates_fallback_page(monkeypatch):
+    from custom_components.ha_auto_wiki import renderer_markdown as rm
+    from .mock_data import snapshot
+
+    def boom(self, a, dashboards, callers):
+        if a.item.key == "1650000000000":
+            raise RuntimeError("page boom")
+        return real(self, a, dashboards, callers)
+
+    real = rm.MarkdownRenderer.render_item
+    monkeypatch.setattr(rm.MarkdownRenderer, "render_item", boom)
+    pages = {p.path: p.text for p in rm.MarkdownRenderer(snapshot()).render()}
+    assert "page boom" in pages["automations/1650000000000.md"]
+    assert "automations/1650000000002.md" in pages

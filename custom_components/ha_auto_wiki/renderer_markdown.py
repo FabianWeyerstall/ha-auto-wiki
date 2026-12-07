@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import unicodedata
 from collections import defaultdict
@@ -9,10 +10,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .dashboards import DashboardAnalyzer, DashboardInfo, Match, dashboard_labels, match_items
-from .explain import Explainer, get_actions, get_conditions, get_triggers
+from .explain import Explainer, get_actions, get_conditions, get_triggers, short_template
 from .i18n import Translator
 from .model import ScriptLike, Snapshot
 from .quirks import collect_entities, scan_quirks
+
+_LOGGER = logging.getLogger(__name__)
 
 UMLAUTS = str.maketrans({"ä": "ae", "ö": "oe", "ü": "ue", "ß": "ss", "Ä": "ae", "Ö": "oe", "Ü": "ue"})
 
@@ -45,6 +48,7 @@ class Analyzed:
     entities: set[str]
     quirks: list[str]
     summary: str
+    errors: list[str] = field(default_factory=list)
 
 
 class MarkdownRenderer:
@@ -105,6 +109,15 @@ class MarkdownRenderer:
         return f"{folder}/{slugify(key)}.md"
 
     def analyze(self, item: ScriptLike) -> Analyzed:
+        errors: list[str] = []
+        try:
+            return self._analyze(item, errors)
+        except Exception as err:  # noqa: BLE001  (eine kaputte Automation darf nie alles stoppen)
+            _LOGGER.warning("Analyse von %s fehlgeschlagen: %s", item.entity_id or item.key, err, exc_info=True)
+            title = item.alias or item.entity_id or item.key or self.t("unnamed")
+            return Analyzed(item, self.item_path(item), str(title), set(), [], "", [f"analyse: {err}"])
+
+    def _analyze(self, item: ScriptLike, errors: list[str]) -> Analyzed:
         cfg = item.config
         quirks = scan_quirks(cfg, self.t, self.s.name, is_script=item.kind == "script", state=item.state)
         if "use_blueprint" in cfg:
@@ -117,8 +130,18 @@ class MarkdownRenderer:
             title=str(title),
             entities=collect_entities(cfg),
             quirks=quirks,
-            summary=self.ex.summary(cfg),
+            summary=self._guard(errors, "summary", self.ex.summary, cfg) or "",
+            errors=errors,
         )
+
+    @staticmethod
+    def _guard(errors: list[str], part: str, fn: Any, *args: Any) -> Any:
+        try:
+            return fn(*args)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("%s fehlgeschlagen: %s", part, err, exc_info=True)
+            errors.append(f"{part}: {err}")
+            return None
 
     # ---------------------------------------------------------------- Render
     def render(self) -> list[Page]:
@@ -148,17 +171,35 @@ class MarkdownRenderer:
                     callers[eid].append(a)
 
         for a in autos + scripts:
-            self.render_item(a, item_dashboards.get((a.item.kind, a.item.key), []), callers)
+            self._safe_page(a.path, a.title, lambda a=a: self.render_item(a, item_dashboards.get((a.item.kind, a.item.key), []), callers), a.item.config)
         for d in dashboards:
-            self.render_dashboard(d, dash_matches[d.url_path], by_key)
-        self.render_list("automations", autos)
-        self.render_list("scripts", scripts)
-        self.render_dashboard_index(dashboards)
-        self.render_areas(autos + scripts)
-        self.render_integrations(autos + scripts)
-        self.render_projects(autos + scripts)
-        self.render_home(autos, scripts, dashboards)
+            self._safe_page(f"dashboards/{slugify(d.url_path)}.md", d.title, lambda d=d: self.render_dashboard(d, dash_matches[d.url_path], by_key))
+        for step in (
+            lambda: self.render_list("automations", autos),
+            lambda: self.render_list("scripts", scripts),
+            lambda: self.render_dashboard_index(dashboards),
+            lambda: self.render_areas(autos + scripts),
+            lambda: self.render_integrations(autos + scripts),
+            lambda: self.render_projects(autos + scripts),
+            lambda: self.render_home(autos, scripts, dashboards),
+        ):
+            self._safe_page("", "", step)
         return self.pages
+
+    def _safe_page(self, path: str, title: str, fn: Any, config: Any = None) -> None:
+        """Ein Fehler beim Rendern einer Seite erzeugt eine Hinweis-Seite statt den Lauf abzubrechen."""
+        before = len(self.pages)
+        try:
+            fn()
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Seite %s konnte nicht erzeugt werden: %s", path or "(Übersicht)", err, exc_info=True)
+            del self.pages[before:]
+            if not path:
+                return
+            body = [self.t("render_error", part="page", error=md_escape(f"{type(err).__name__}: {err}").replace("`", "'")[:200]), ""]
+            if config is not None:
+                body += ["```yaml", dump_yaml(config).rstrip(), "```"]
+            self.add(path, title or path, "automation" if path.startswith("automations/") else "script" if path.startswith("scripts/") else "dashboard", body)
 
     def render_item(self, a: Analyzed, dashboards: list[DashboardInfo], callers: dict[str, list[Analyzed]]) -> None:
         t, item, cfg, p = self.t, a.item, a.item.config, a.path
@@ -176,6 +217,8 @@ class MarkdownRenderer:
             links = [self.link(p, f"projects/{slugify(lbl)}.md", lbl) for lbl in item.labels]
             body += [f"**{t('labels')}:** " + ", ".join(links), ""]
 
+        if a.errors:
+            body += [t("render_error", part=", ".join(e.split(":")[0] for e in a.errors), error=md_escape(a.errors[0]).replace("`", "'")[:200]), ""]
         body += [f"## {t('purpose')}", ""]
         desc = (cfg.get("description") or "").strip()
         body += [desc if desc else t("no_description"), ""]
@@ -185,12 +228,12 @@ class MarkdownRenderer:
         if item.kind == "automation":
             trig = get_triggers(cfg)
             body += [f"## {t('triggers')}", ""]
-            body += [f"- {self.ex.trigger(x)}" for x in trig] or [t("none")]
+            body += [f"- {self._each(a.errors, 'trigger', self.ex.trigger, x)}" for x in trig] or [t("none")]
             body.append("")
             conds = get_conditions(cfg)
             if conds:
                 body += [f"## {t('conditions')}", ""]
-                body += [f"- {self.ex.condition(x)}" for x in conds]
+                body += [f"- {self._each(a.errors, 'condition', self.ex.condition, x)}" for x in conds]
                 body.append("")
         elif cfg.get("fields"):
             body += [f"## {t('fields')}", ""]
@@ -202,7 +245,8 @@ class MarkdownRenderer:
             body.append("")
 
         body += [f"## {t('actions')}", ""]
-        body += self.bullet_lines(self.ex.actions(get_actions(cfg))) or [t("none")]
+        steps = self._guard(a.errors, "actions", lambda: self.ex.actions(get_actions(cfg))) or []
+        body += self.bullet_lines(steps) or [t("none")]
         body.append("")
 
         body += [f"## {t('quirks')}", ""]
@@ -224,6 +268,10 @@ class MarkdownRenderer:
         areas = sorted({self.s.info(e).area for e in a.entities if self.s.info(e).area} | ({item.area} if item.area else set()))
         self.add(p, a.title, item.kind, body, labels=item.labels, areas=areas,
                  dashboards=[d.title for d in dashboards])
+
+    def _each(self, errors: list[str], part: str, fn: Any, value: Any) -> str:
+        result = self._guard(errors, part, fn, value)
+        return result if result is not None else f"`{short_template(value)}`"
 
     def render_dashboard(self, d: DashboardInfo, matches: list[Match], by_key: dict[tuple[str, str], Analyzed]) -> None:
         t = self.t
