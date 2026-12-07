@@ -15,9 +15,9 @@ from homeassistant.components import frontend, panel_custom, websocket_api
 from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
-from homeassistant.core import CoreState, Event, HomeAssistant, ServiceCall, callback
+from homeassistant.core import CoreState, Event, HomeAssistant, ServiceCall, SupportsResponse, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import config_validation as cv, llm
+from homeassistant.helpers import config_validation as cv, entity_registry as er, label_registry as lr, llm
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.typing import ConfigType
 
@@ -83,6 +83,7 @@ class WikiManager:
         self._secrets: set[str] = set()
         self.pages: list[Page] = []
         self.graph: dict[str, Any] = {"nodes": [], "edges": []}
+        self.unlabeled: list[dict[str, Any]] = []
         self.generated_at: str | None = None
         self.last_error: str | None = None
         self._lock = asyncio.Lock()
@@ -116,7 +117,7 @@ class WikiManager:
                 await self.ai_cache.async_save()
         # Rendern ist reines Python auf Kopien der Daten: im Executor, damit
         # auch 400+ Automationen den Event-Loop nicht blockieren.
-        pages, ai_inputs, graph = await hass.async_add_executor_job(_render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None)
+        pages, ai_inputs, graph, unlabeled = await hass.async_add_executor_job(_render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None)
         placeholders = tuple(TEXTS[lang]["notes_placeholder"] for lang in TEXTS)
         result = await hass.async_add_executor_job(
             write_pages, str(self.output_dir), {p.path: p.text for p in pages}, placeholders,
@@ -127,6 +128,7 @@ class WikiManager:
             page.text = result.pages.get(page.path, page.text)  # inkl. erhaltener Notizen
         self.pages = pages
         self.graph = graph
+        self.unlabeled = unlabeled
         self.generated_at = snapshot.generated_at
         _LOGGER.info(
             "Wiki aktualisiert: %s Seiten (%s geschrieben, %s unverändert, %s entfernt, %s verwaist) in %s",
@@ -163,6 +165,34 @@ class WikiManager:
         self.ai_cache.set(path, entry[1], Redactor(self._secrets).redact(text), clean_model, dt_util.now().strftime("%Y-%m-%d"))
         await self.ai_cache.async_save()
         self.schedule()
+
+    async def async_set_label(self, entity_id: str, label: str, *, create: bool = False) -> dict[str, str]:
+        """Label einer Automation/eines Skripts in Home Assistant selbst setzen (Entity-Registry).
+
+        ``label``: Name oder ID eines vorhandenen Labels; mit ``create`` wird ein fehlendes Label angelegt.
+        Bestehende Labels der Entität bleiben erhalten.
+        """
+        if entity_id.split(".", 1)[0] not in ("automation", "script"):
+            raise HomeAssistantError("Only automations and scripts can be labelled here")
+        ent_reg = er.async_get(self.hass)
+        entry = ent_reg.async_get(entity_id)
+        if entry is None:
+            raise HomeAssistantError(
+                f"{entity_id} has no unique ID (e.g. defined in YAML without an id), so Home Assistant cannot store a label for it"
+            )
+        label_reg = lr.async_get(self.hass)
+        wanted = label.strip()
+        if not wanted or len(wanted) > 255:
+            raise HomeAssistantError("Invalid label")
+        found = label_reg.async_get_label(wanted) or next(
+            (item for item in label_reg.async_list_labels() if item.name.casefold() == wanted.casefold()), None
+        )
+        if found is None:
+            if not create:
+                raise HomeAssistantError(f"Label '{wanted}' does not exist")
+            found = label_reg.async_create(wanted)
+        ent_reg.async_update_entity(entity_id, labels=set(entry.labels) | {found.label_id})
+        return {"entity_id": entity_id, "label": found.name, "label_id": found.label_id}
 
     async def async_save_note(self, path: str, text: str, *, section: str = "notes", mode: str = "replace", source: str = "user") -> str:
         """Notiz (oder „Idee und Vision“) einer Wiki-Seite speichern. Nur Seiten, die das Wiki selbst kennt."""
@@ -229,7 +259,7 @@ class WikiManager:
             self.schedule()  # Seiten mit den neuen KI-Texten neu schreiben (und ggf. nächste Runde)
 
 
-def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None) -> tuple[list[Page], list[Any], dict[str, Any]]:
+def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None) -> tuple[list[Page], list[Any], dict[str, Any], list[dict[str, Any]]]:
     renderer = MarkdownRenderer(snapshot, ai_lookup if ai_lookup else None)
     pages = renderer.render()
     redactor = Redactor(secrets)
@@ -237,7 +267,9 @@ def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None) 
         page.text = redactor.redact(page.text)
     graph = renderer.system_map.to_graph() if getattr(renderer, "system_map", None) else {"nodes": [], "edges": []}
     graph = redactor.redact_obj(graph)
-    return pages, renderer.ai_inputs, graph
+    smap = getattr(renderer, "system_map", None)
+    unlabeled = redactor.redact_obj(list(smap.unlabeled)) if smap else []
+    return pages, renderer.ai_inputs, graph, unlabeled
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -246,9 +278,26 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             await manager.async_rebuild()
 
     hass.services.async_register(DOMAIN, SERVICE_REBUILD_NOW, _rebuild_now, schema=vol.Schema({}))
+
+    async def _set_label(call: ServiceCall) -> dict[str, str]:
+        managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]
+        if not managers:
+            raise HomeAssistantError("Auto Wiki is not set up")
+        return await managers[0].async_set_label(call.data["entity_id"], call.data["label"], create=call.data["create"])
+
+    hass.services.async_register(
+        DOMAIN, "set_label", _set_label,
+        schema=vol.Schema({
+            vol.Required("entity_id"): cv.entity_id,
+            vol.Required("label"): vol.All(cv.string, vol.Length(min=1, max=255)),
+            vol.Optional("create", default=False): cv.boolean,
+        }),
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     async_register_services(hass)
     websocket_api.async_register_command(hass, ws_get_data)
     websocket_api.async_register_command(hass, ws_save_note)
+    websocket_api.async_register_command(hass, ws_set_label)
     return True
 
 
@@ -336,6 +385,28 @@ async def ws_save_note(hass: HomeAssistant, connection: websocket_api.ActiveConn
     connection.send_result(msg["id"], {"text": text})
 
 
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_auto_wiki/set_label",
+    vol.Required("entity_id"): vol.All(str, vol.Length(max=255)),
+    vol.Required("label"): vol.All(str, vol.Length(min=1, max=255)),
+    vol.Optional("create", default=False): bool,
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_set_label(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Label aus dem Panel in Home Assistant setzen."""
+    managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]
+    if not managers:
+        connection.send_error(msg["id"], "not_loaded", "Auto Wiki is not set up")
+        return
+    try:
+        result = await managers[0].async_set_label(msg["entity_id"], msg["label"], create=msg["create"])
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "label_failed", str(err))
+        return
+    connection.send_result(msg["id"], result)
+
+
 @websocket_api.websocket_command({vol.Required("type"): WS_TYPE_DATA})
 @websocket_api.require_admin
 @callback
@@ -353,6 +424,8 @@ def ws_get_data(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
             "pages": [asdict(p) for p in manager.pages],
             "version": VERSION,
             "graph": manager.graph,
+            "unlabeled": manager.unlabeled,
+            "labels": sorted(item.name for item in lr.async_get(hass).async_list_labels()),
             "placeholders": {
                 "notes": [TEXTS[lang]["notes_placeholder"] for lang in TEXTS],
                 "vision": [TEXTS[lang]["ov_vision_placeholder"] for lang in TEXTS],

@@ -53,6 +53,7 @@ class SystemMap:
     loose_dashboards: list[Any] = field(default_factory=list)
     loose_devices: list[tuple[str, str | None]] = field(default_factory=list)  # (Gerät, Bereich) ohne Thema
     topic_of: dict[str, str] = field(default_factory=dict)  # Seitenpfad der Automation/des Skripts -> Themen-Key
+    unlabeled: list[dict[str, Any]] = field(default_factory=list)  # Automationen/Skripte ohne Label, mit Vorschlag
 
     def to_graph(self) -> dict[str, list[dict[str, Any]]]:
         """Knoten und Kanten (Thema, Automation, Skript, Dashboard, Helfer, Bereich) für eine spätere grafische Karte."""
@@ -205,7 +206,35 @@ def build_system_map(snapshot: Any, items: list[Any], dashboards: list[Any], das
         else:
             loose_devices.append((dev.name, dev.area))
     ordered = sorted(topics.values(), key=lambda x: ({"label": 0, "domain": 1, "other": 2}[x.origin], x.name.lower()))
-    return SystemMap(topics=ordered, loose_dashboards=loose, loose_devices=loose_devices, topic_of=topic_of)
+    return SystemMap(topics=ordered, loose_dashboards=loose, loose_devices=loose_devices, topic_of=topic_of,
+                     unlabeled=_unlabeled(s, items, topics, topic_of))
+
+
+def _unlabeled(s: Any, items: list[Any], topics: dict[str, Topic], topic_of: dict[str, str]) -> list[dict[str, Any]]:
+    """Automationen und Skripte ohne Label samt Vorschlag (nur Vermutung, der Nutzer entscheidet)."""
+    existing = {name.lower(): name for name in s.labels}
+    out: list[dict[str, Any]] = []
+    for a in items:
+        if a.item.labels or not a.item.entity_id:
+            continue
+        topic = topics.get(topic_of.get(a.path, ""))
+        suggestion, existing_label, basis = "", False, ""
+        if topic is not None and topic.origin == "label":
+            suggestion, existing_label, basis = topic.name, True, "entities"
+        elif topic is not None and topic.origin == "domain":
+            suggestion = topic.name
+            existing_label = suggestion.lower() in existing
+            if existing_label:
+                suggestion = existing[suggestion.lower()]
+            basis = "device_kind"
+        kind_url = "automation" if a.item.kind == "automation" else "script"
+        out.append({
+            "entity_id": a.item.entity_id, "path": a.path, "title": a.title, "kind": a.item.kind,
+            "suggestion": suggestion, "label_exists": existing_label, "basis": basis,
+            "ha_url": f"/config/{kind_url}/edit/{a.item.key}",
+        })
+    out.sort(key=lambda x: (x["kind"], x["title"].lower()))
+    return out
 
 
 # ------------------------------------------------------------------ Tagesablauf
@@ -384,6 +413,15 @@ def render_topics(smap: SystemMap, renderer: Any, t: Any, slugify: Any, md_escap
         for area in sorted(by_area, key=lambda x: (x == t("no_area"), x.lower())):
             body.append(f"- **{md_escape(area)}:** " + ", ".join(md_escape(n) for n in by_area[area]))
         body.append("")
+    if smap.unlabeled:
+        body += [f"## {t('ov_unlabeled')}", "", f"> [!NOTE]", f"> {t('ov_unlabeled_hint')}", ""]
+        for u in smap.unlabeled:
+            if u["suggestion"]:
+                sug = t("ov_unl_suggest_exists" if u["label_exists"] else "ov_unl_suggest_new", label=md_escape(u["suggestion"]))
+            else:
+                sug = t("ov_unl_none")
+            body.append(f"- {link(p, u['path'], u['title'])} – _{sug}_ ([{t('ov_unl_open_ha')}]({u['ha_url']}))")
+        body += ["", f"[{t('ov_unl_labels_page')}](/config/labels/dashboard)", ""]
     body += [f"## {t('ov_how_sure')}", ""]
     body += [t("ov_how_sure_text"), ""]
     return body

@@ -3,6 +3,18 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.2.3
+
+**Deutsch**
+- Themen-Landkarte: neuer Abschnitt „Ohne Label“ mit allen Automationen und Skripten ohne Label, dem Vorschlag von Auto Wiki (vorhandenes oder neues Label), einem Link zur Automation in Home Assistant und zur Label-Verwaltung.
+- Panel (Reiter Landkarte): Labels direkt setzen, einzeln oder „Alle Vorschläge übernehmen“. Das Label wird in der Entity-Registry von Home Assistant gespeichert, vorhandene Labels bleiben, fehlende werden auf Wunsch angelegt.
+- Neuer Dienst `ha_auto_wiki.set_label` (für Claude/ha-mcp) und Websocket-Befehl `ha_auto_wiki/set_label` (nur Admins).
+
+**English**
+- Topic map: new section "Without a label" listing automations and scripts without a label, Auto Wiki's suggestion (existing or new label), and links to the automation in Home Assistant and to label management.
+- Panel (Map tab): set labels directly, one by one or "Apply all suggestions". The label is stored in Home Assistant's entity registry; existing labels stay, missing ones are created on request.
+- New service `ha_auto_wiki.set_label` (for Claude/ha-mcp) and websocket command `ha_auto_wiki/set_label` (admins only).
+
 ## 0.2.2
 
 **Deutsch**

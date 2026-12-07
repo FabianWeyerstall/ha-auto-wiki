@@ -58,3 +58,20 @@ save_note:
       selector:
         select:
           options: [notes, vision]
+set_label:
+  fields:
+    entity_id:
+      required: true
+      example: "automation.flur_licht"
+      selector:
+        entity:
+          domain: [automation, script]
+    label:
+      required: true
+      example: "Licht"
+      selector:
+        text:
+    create:
+      default: false
+      selector:
+        boolean:

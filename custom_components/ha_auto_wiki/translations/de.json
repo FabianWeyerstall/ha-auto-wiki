@@ -167,6 +167,24 @@
           "description": "notes oder vision („Idee und Vision“ auf „Das große Ganze“)."
         }
       }
+    },
+    "set_label": {
+      "name": "Label setzen",
+      "description": "Setzt ein Label an einer Automation oder einem Skript direkt in Home Assistant (vorhandene Labels bleiben). Legt das Label auf Wunsch an.",
+      "fields": {
+        "entity_id": {
+          "name": "Entität",
+          "description": "Automation oder Skript."
+        },
+        "label": {
+          "name": "Label",
+          "description": "Name des Labels."
+        },
+        "create": {
+          "name": "Anlegen, falls es fehlt",
+          "description": "Legt das Label an, wenn es noch nicht existiert."
+        }
+      }
     }
   }
 }

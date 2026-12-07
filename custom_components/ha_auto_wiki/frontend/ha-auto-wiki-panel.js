@@ -51,6 +51,17 @@ const UI = {
     hint: "Ziehen verschiebt, Mausrad zoomt, Klick auf einen Knoten zeigt seine Verbindungen.",
     all_pages: "Alle Seiten",
     edit_notes: "Notizen bearbeiten",
+    unl_title: "Ohne Label: direkt in Home Assistant labeln",
+    unl_intro: "Diese Automationen und Skripte haben kein Label. Das Label wird in Home Assistant selbst gespeichert, dort stimmt es dann auch.",
+    unl_apply: "Setzen",
+    unl_apply_all: "Alle Vorschläge übernehmen",
+    unl_placeholder: "Label wählen oder neu tippen",
+    unl_done: "Label gesetzt",
+    unl_open_ha: "In Home Assistant öffnen",
+    unl_no_unique: "Nicht möglich",
+    unl_sug_new: "neues Label",
+    unl_sug_basis_entities: "Vorschlag, weil überwiegend Geräte dieses Themas beobachtet werden",
+    unl_sug_basis_device_kind: "Vorschlag nach gesteuerter Geräteart",
     edit_vision: "Idee und Vision bearbeiten",
     save: "Speichern",
     saving: "Wird gespeichert …",
@@ -107,6 +118,17 @@ const UI = {
     hint: "Drag to move, mouse wheel to zoom, click a node to see its connections.",
     all_pages: "All pages",
     edit_notes: "Edit notes",
+    unl_title: "Without a label: label directly in Home Assistant",
+    unl_intro: "These automations and scripts have no label. The label is stored in Home Assistant itself, so it is right there too.",
+    unl_apply: "Set",
+    unl_apply_all: "Apply all suggestions",
+    unl_placeholder: "Pick a label or type a new one",
+    unl_done: "Label set",
+    unl_open_ha: "Open in Home Assistant",
+    unl_no_unique: "Not possible",
+    unl_sug_new: "new label",
+    unl_sug_basis_entities: "Suggestion: mostly watches devices of this topic",
+    unl_sug_basis_device_kind: "Suggestion based on the kind of device it controls",
     edit_vision: "Edit idea and vision",
     save: "Save",
     saving: "Saving …",
@@ -533,6 +555,16 @@ const STYLE = `
   .crumbs a { color:var(--primary-color); cursor:pointer; text-decoration:none; display:inline-flex; align-items:center; gap:2px; }
   .crumbs ha-icon { --mdc-icon-size:18px; }
   .pagecard { padding:8px 24px 24px; }
+  .unl[hidden] { display:none; }
+  .unl h2 { margin:8px 0; font-size:var(--ha-font-size-xl, 20px); font-weight:var(--ha-font-weight-normal, 400); }
+  .unl-list { list-style:none; margin:0; padding:0; }
+  .unl-list li { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 0; border-top:1px solid var(--divider-color); }
+  .unl-list li.done { opacity:.6; }
+  .unl-name { flex:1 1 240px; display:flex; flex-direction:column; min-width:0; }
+  .unl-hint { font-size:12px; color:var(--secondary-text-color); }
+  .unl-in { flex:0 1 220px; height:36px; padding:0 10px; border:1px solid var(--divider-color); border-radius:8px; background:var(--card-background-color); color:var(--primary-text-color); font:inherit; }
+  .unl-ha { font-size:13px; color:var(--primary-color); }
+  .unl-msg { flex-basis:100%; font-size:12px; color:var(--secondary-text-color); }
   .actions { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0; }
   .btn { display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 16px; border-radius:var(--ha-border-radius-pill, 18px);
          border:1px solid var(--divider-color); background:transparent; color:var(--primary-color); font:inherit; font-weight:500; cursor:pointer; }
@@ -760,6 +792,7 @@ class HaAutoWikiPanel extends Base {
         <div class="mapview"><div class="inner">
           <div class="seg chips" id="seg"></div>
           <ha-card class="pagecard"><div class="actions" id="map-actions"></div><article id="map-article"></article></ha-card>
+          <ha-card class="pagecard unl" id="unl" hidden></ha-card>
         </div></div>
       </div>
       <div class="pane" id="pane-diagram" hidden>
@@ -1075,6 +1108,85 @@ class HaAutoWikiPanel extends Base {
     const mbox = this.$("#map-actions");
     mbox.innerHTML = this._edit && mapPage && this._edit.path === mapPage.path ? "" : this._actionButtons(mapPage);
     mbox.style.display = mbox.innerHTML ? "flex" : "none";
+    this._renderUnlabeled();
+  }
+
+  // ---- Labels direkt in Home Assistant setzen
+  _renderUnlabeled() {
+    const box = this.$("#unl");
+    const list = (this._data && this._data.unlabeled) || [];
+    if (!box) return;
+    if (this._mapPage !== "overview/topics.md" || !list.length) {
+      box.hidden = true;
+      return;
+    }
+    const labels = (this._data.labels || []).map((l) => `<option value="${esc(l)}"></option>`).join("");
+    const rows = list
+      .map((u, i) => {
+        const hint = u.suggestion ? this.t("unl_sug_basis_" + u.basis) + (u.label_exists ? "" : ` (${this.t("unl_sug_new")})`) : "";
+        return `<li data-i="${i}">
+          <div class="unl-name"><a href="#" data-href="${esc(u.path)}">${esc(u.title)}</a>
+            <span class="unl-hint">${esc(hint)}</span></div>
+          <input class="unl-in" list="unl-labels" value="${esc(u.suggestion || "")}" placeholder="${esc(this.t("unl_placeholder"))}" aria-label="${esc(this.t("unl_placeholder"))}">
+          <button class="btn primary" data-act="set">${esc(this.t("unl_apply"))}</button>
+          <a class="unl-ha" href="#" data-href="${esc(u.ha_url)}">${esc(this.t("unl_open_ha"))}</a>
+          <span class="unl-msg" role="status"></span>
+        </li>`;
+      })
+      .join("");
+    const withSug = list.filter((u) => u.suggestion).length;
+    box.hidden = false;
+    box.innerHTML = `<h2>${esc(this.t("unl_title"))}</h2><p>${esc(this.t("unl_intro"))}</p>
+      ${withSug ? `<div class="actions"><button class="btn" data-act="all">${esc(this.t("unl_apply_all"))} (${withSug})</button></div>` : ""}
+      <datalist id="unl-labels">${labels}</datalist><ul class="unl-list">${rows}</ul>`;
+    if (!this._unlWired) {
+      this._unlWired = true;
+      box.addEventListener("click", (e) => {
+        const nav = e.target.closest("a[data-href]");
+        if (nav) {
+          e.preventDefault();
+          const h = nav.dataset.href;
+          if (h.startsWith("/")) this._navigateHA(h);
+          else this._open(h);
+          return;
+        }
+        const act = e.target.closest("button[data-act]");
+        if (!act) return;
+        if (act.dataset.act === "all") this._applyAllLabels();
+        else {
+          const li = act.closest("li");
+          this._setLabel(Number(li.dataset.i), li.querySelector("input").value.trim());
+        }
+      });
+    }
+  }
+
+  async _setLabel(index, label) {
+    const u = (this._data.unlabeled || [])[index];
+    const li = this.$("#unl")?.querySelector(`li[data-i="${index}"]`);
+    if (!u || !label) return false;
+    const msg = li?.querySelector(".unl-msg");
+    const exists = (this._data.labels || []).some((l) => l.toLowerCase() === label.toLowerCase());
+    if (li) li.querySelector("button").disabled = true;
+    try {
+      await this._hass.callWS({ type: "ha_auto_wiki/set_label", entity_id: u.entity_id, label, create: !exists });
+      u.done = true;
+      if (!exists) this._data.labels = [...(this._data.labels || []), label];
+      if (msg) msg.textContent = "✓ " + this.t("unl_done");
+      if (li) li.classList.add("done");
+      return true;
+    } catch (err) {
+      if (li) li.querySelector("button").disabled = false;
+      if (msg) msg.textContent = String(err?.message || err?.code || err);
+      return false;
+    }
+  }
+
+  async _applyAllLabels() {
+    const list = this._data.unlabeled || [];
+    for (let i = 0; i < list.length; i++) {
+      if (list[i].suggestion && !list[i].done) await this._setLabel(i, list[i].suggestion);
+    }
   }
 
   // ------------------------------------------------------------ Diagramm

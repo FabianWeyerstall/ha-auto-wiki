@@ -167,6 +167,24 @@
           "description": "notes or vision (the owner's Idea and vision on the big-picture page)."
         }
       }
+    },
+    "set_label": {
+      "name": "Set label",
+      "description": "Sets a label on an automation or script in Home Assistant itself (existing labels stay). Optionally creates the label.",
+      "fields": {
+        "entity_id": {
+          "name": "Entity",
+          "description": "Automation or script."
+        },
+        "label": {
+          "name": "Label",
+          "description": "Name of the label."
+        },
+        "create": {
+          "name": "Create if missing",
+          "description": "Create the label if it does not exist."
+        }
+      }
     }
   }
 }

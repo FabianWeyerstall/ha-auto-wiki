@@ -161,3 +161,39 @@ async def test_config_flow(hass: HomeAssistant):
         )
     assert ok["type"] is FlowResultType.CREATE_ENTRY
     assert ok["data"]["output_dir"] == "wiki"
+
+
+async def test_set_label_writes_to_registry_and_listed_as_unlabeled(ha: HomeAssistant, tmp_path: Path):
+    from homeassistant.exceptions import HomeAssistantError
+
+    from custom_components.ha_auto_wiki import ws_set_label
+
+    await _setup_entry(ha)
+    await ha.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    connection = MagicMock()
+    ws_get_data(ha, connection, {"id": 1, "type": "ha_auto_wiki/data"})
+    data = connection.send_result.call_args[0][1]
+    ids = {u["entity_id"] for u in data["unlabeled"]}
+    assert "automation.garage_per_webhook" in ids and "automation.bbq_fuhler_1_ziel_erreicht" not in ids
+    assert "BBQ" in data["labels"]
+
+    # Websocket (Panel): vorhandenes Label
+    conn = MagicMock()
+    ws_set_label(ha, conn, {"id": 2, "type": "ha_auto_wiki/set_label", "entity_id": "automation.garage_per_webhook", "label": "bbq", "create": False})
+    await ha.async_block_till_done(wait_background_tasks=True)
+    assert conn.send_result.call_args[0][1]["label"] == "BBQ"
+    entry = er.async_get(ha).async_get("automation.garage_per_webhook")
+    bbq = next(item for item in lr.async_get(ha).async_list_labels() if item.name == "BBQ")
+    assert bbq.label_id in entry.labels
+
+    # Dienst: neues Label anlegen, bestehendes bleibt erhalten
+    resp = await ha.services.async_call(DOMAIN, "set_label", {"entity_id": "automation.garage_per_webhook", "label": "Garage", "create": True}, blocking=True, return_response=True)
+    assert resp["label"] == "Garage"
+    entry = er.async_get(ha).async_get("automation.garage_per_webhook")
+    assert len(entry.labels) == 2
+
+    # Fehler: unbekanntes Label ohne create, falsche Domain
+    with pytest.raises(HomeAssistantError):
+        await ha.services.async_call(DOMAIN, "set_label", {"entity_id": "automation.garage_per_webhook", "label": "Gibtsnicht"}, blocking=True)
+    with pytest.raises(HomeAssistantError):
+        await ha.services.async_call(DOMAIN, "set_label", {"entity_id": "light.x", "label": "BBQ"}, blocking=True)

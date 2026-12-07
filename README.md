@@ -29,6 +29,10 @@ _English: Auto Wiki turns your Home Assistant setup into a self-updating Markdow
 - **Tagesablauf** (`overview/day.md`): morgens, tagsüber, abends, nachts, bei Anwesenheit, regelmäßig, beim Start und „jederzeit bei Ereignissen“, abgeleitet aus Uhrzeit-, Sonnen- und Anwesenheits-Auslösern.
 - **Diagramm** (Reiter „Diagramm“ im Panel): interaktive Karte aus Themen, Automationen, Skripten, Dashboards und Geräten (Helfer und Bereiche lassen sich zuschalten). Ziehen, zoomen, suchen, Knoten anklicken zeigt die Verbindungen und führt zur Wiki-Seite. Das Panel hat drei Reiter: Übersicht, Landkarte (Themen und Tagesablauf), Diagramm. Geräte ohne Automation stehen unter „Geräte ohne Thema“ oder, wenn ihr Name ein Label enthält (z. B. „BBQ Thermometer“), beim passenden Thema (als „wegen des Namens zugeordnet“ markiert).
 
+### Labels sauber setzen
+
+Die Themen-Landkarte ist nur so gut wie deine Labels. Automationen und Skripte ohne Label rät Auto Wiki und listet sie im Abschnitt „Ohne Label“. Im Panel (Reiter Landkarte) kannst du dort ein Label wählen oder neu tippen und mit „Setzen“ speichern, oder „Alle Vorschläge übernehmen“ nutzen. Das Label wird in Home Assistant selbst gesetzt (Entity-Registry), nicht nur im Wiki. Das geht nur für Automationen/Skripte mit eindeutiger ID (YAML ohne `id:` haben keine); dort bleibt der Link zur Bearbeitung. Dienst für Claude: `ha_auto_wiki.set_label` (`entity_id`, `label`, `create`).
+
 ### Wie Dashboards und Automationen zusammengeführt werden
 
 1. **Labels sind die explizite Projektzuordnung.** Trägt eine Automation das Label „BBQ“ und passt das Label zum Dashboard (Name steckt im Titel/der URL, z. B. „BBQ Grill“, oder mindestens ein Drittel der Dashboard-Entitäten trägt es), gehört sie sicher dazu.
