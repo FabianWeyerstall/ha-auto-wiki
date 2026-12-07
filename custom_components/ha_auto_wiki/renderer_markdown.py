@@ -197,6 +197,25 @@ class MarkdownRenderer:
             body.append(t("none"))
         self.add(p, t("unassigned_title"), "index", body)
 
+    def render_history(self, log: list[dict[str, str]], since: str) -> None:
+        """Änderungsverlauf als Seite unter Technik (nur Pfade und Titel, kein Inhalt)."""
+        t = self.t
+        p = "technical/history.md"
+        existing = {pg.path for pg in self.pages}
+        body = [t("history_text"), ""]
+        day = ""
+        for e in log:
+            d = e["ts"][:10]
+            if d != day:
+                day = d
+                body += ["", f"## {d}", ""]
+            label = t("history_" + e["type"])
+            title = self.link(p, e["path"], e["title"]) if e["type"] != "removed" and e["path"] in existing else md_escape(e["title"])
+            body.append(f"- {e['ts'][11:]} · **{label}:** {title}")
+        if not log:
+            body.append(t("history_empty", ts=since))
+        self.add(p, t("history_title"), "index", body)
+
     @staticmethod
     def bullet_lines(lines: list[tuple[int, str]]) -> list[str]:
         return [f"{'  ' * depth}- {text}" for depth, text in lines]

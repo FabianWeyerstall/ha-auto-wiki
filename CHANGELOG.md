@@ -3,6 +3,16 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.4.0
+
+**Deutsch**
+- Änderungsverlauf: neue Seite „Technik › Änderungsverlauf“ zeigt, welche Seiten neu, geändert oder entfernt wurden (nach Tag). Gespeichert werden nur Pfad, Titel und ein Hash, kein Inhalt; Erzeugungszeit und letzte Auslösung zählen nicht als Änderung. Die Aufzeichnung beginnt mit dem ersten Lauf nach dem Update.
+- Export: Knopf „Wiki als ZIP exportieren“ im Panel (Download, erneut geschwärzt) und Dienst `ha_auto_wiki.export` (schreibt nach `/config/ha_auto_wiki_exports/`, die letzten 5 bleiben).
+
+**English**
+- Change history: new page "Technical › Change history" lists new, changed and removed pages by day. Only path, title and a hash are stored, never content; generation time and last-triggered do not count as changes. Recording starts with the first run after the update.
+- Export: "Export wiki as ZIP" button in the panel (download, redacted again) and the `ha_auto_wiki.export` service (writes to `/config/ha_auto_wiki_exports/`, the last 5 are kept).
+
 ## 0.3.2
 
 **Deutsch**

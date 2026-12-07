@@ -71,6 +71,11 @@ Der lokale, regelbasierte Text ist immer die Basis. Zusätzlich kann eine KI pro
 - **Kennzeichnung:** Jeder KI-Abschnitt ist als „🤖 KI-generiert (Modell, Datum)“ markiert und kann Fehler enthalten. Fällt die KI aus (Netzwerk, Schlüssel, Limit), bleibt die Seite unverändert lokal; fehlgeschlagene Seiten werden erst nach einer Stunde erneut versucht.
 - Der API-Schlüssel liegt wie bei allen HA-Integrationen unverschlüsselt in `.storage/core.config_entries`.
 
+## Sicherung und Verlauf
+
+- **Export:** Im Panel oben auf das Download-Symbol (ZIP, nochmals geschwärzt) oder Dienst `ha_auto_wiki.export` (legt die Datei unter `/config/ha_auto_wiki_exports/` ab, die letzten 5 bleiben).
+- **Änderungsverlauf:** Seite „Technik › Änderungsverlauf“, nur Seitentitel und Zeitpunkt, kein Inhalt.
+
 ## Mit Claude arbeiten
 
 Claude kann das Wiki lesen, durchsuchen, ergänzen und eigene Seiten anlegen. Dafür braucht er nur Zugriff auf Home Assistant.
