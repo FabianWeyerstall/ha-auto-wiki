@@ -100,15 +100,20 @@ class WikiManager:
                 await self._rebuild()
                 self.last_error = None
             except Exception as err:
-                self.last_error = str(err)
-                _LOGGER.exception("Wiki konnte nicht erzeugt werden")
+                # Fehlertexte können YAML-Auszüge enthalten: schwärzen, kein Traceback ins Log.
+                safe = Redactor(self._secrets).redact(f"{type(err).__name__}: {err}")
+                self.last_error = safe
+                _LOGGER.error("Wiki konnte nicht erzeugt werden: %s", safe)
 
     async def _rebuild(self) -> None:
         hass = self.hass
         snapshot = await async_collect(hass, self.language)
         secrets = await hass.async_add_executor_job(load_secret_values, hass.config.config_dir)
+        self._secrets = secrets
         if self.ai.usable:
             await self.ai_cache.async_load()
+            if self.ai_cache.scrub(Redactor(secrets)):
+                await self.ai_cache.async_save()
         # Rendern ist reines Python auf Kopien der Daten: im Executor, damit
         # auch 400+ Automationen den Event-Loop nicht blockieren.
         pages, ai_inputs, graph = await hass.async_add_executor_job(_render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None)
@@ -116,6 +121,7 @@ class WikiManager:
         result = await hass.async_add_executor_job(
             write_pages, str(self.output_dir), {p.path: p.text for p in pages}, placeholders,
             tuple(TEXTS[lang]["ov_vision_placeholder"] for lang in TEXTS),
+            Redactor(secrets),
         )
         for page in pages:
             page.text = result.pages.get(page.path, page.text)  # inkl. erhaltener Notizen
@@ -210,7 +216,7 @@ class WikiManager:
                     else:
                         text = await async_complete(session, self.ai, self.language, prompt, item.kind)
                 except AiError as err:
-                    _LOGGER.warning("KI-Erklärung für %s fehlgeschlagen (%s), der lokale Text bleibt", item.path, err)
+                    _LOGGER.warning("KI-Erklärung für %s fehlgeschlagen (%s), der lokale Text bleibt", item.path, type(err).__name__)
                     self.ai_cache.set_failed(item.path, digest, dt_util.utcnow().timestamp() + 3600)
                     return
                 self.ai_cache.set(item.path, digest, redactor.redact(text), self.ai.model, dt_util.now().strftime("%Y-%m-%d"))
@@ -230,6 +236,7 @@ def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None) 
     for page in pages:
         page.text = redactor.redact(page.text)
     graph = renderer.system_map.to_graph() if getattr(renderer, "system_map", None) else {"nodes": [], "edges": []}
+    graph = redactor.redact_obj(graph)
     return pages, renderer.ai_inputs, graph
 
 

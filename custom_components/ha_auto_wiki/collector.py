@@ -151,7 +151,7 @@ def _collect_scriptlike(hass, kind, ent_reg, label_reg, area_name) -> list[Scrip
         try:
             items.append(_to_item(hass, kind, entity, raw, ent_reg, label_reg, area_name))
         except Exception:  # noqa: BLE001
-            _LOGGER.warning("%s übersprungen", entity.entity_id, exc_info=True)
+            _LOGGER.warning("%s übersprungen", entity.entity_id)
     items.sort(key=lambda i: (i.alias or i.key).lower())
     return items
 
@@ -186,7 +186,7 @@ async def _collect_dashboards(hass: HomeAssistant, language: str) -> list[Dashbo
         try:
             config = await dash.async_load(False)
         except Exception as err:  # noqa: BLE001  (z. B. auto-generiertes Dashboard)
-            _LOGGER.debug("Dashboard %s übersprungen: %s", url_path, err)
+            _LOGGER.debug("Dashboard %s übersprungen: %s", url_path, type(err).__name__)
             continue
         if not isinstance(config, dict) or not config.get("views"):
             continue

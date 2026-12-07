@@ -47,6 +47,9 @@ Jede Seite endet mit `## Notizen`. Alles, was du dort hineinschreibst, bleibt be
 - Werte aus `secrets.yaml` werden auf jeder Seite durch `***` ersetzt (Home Assistant hat `!secret` beim Laden schon aufgelöst, daher dieser Schritt).
 - Zusätzlich werden Zeilen mit `password`, `token`, `api_key`, `webhook_id` u. Ä. geschwärzt; Webhook-IDs erscheinen auch im Klartext nie.
 - Das Panel ist nur für Admins sichtbar.
+- **Schwärzen passiert vor dem Schreiben**, nicht erst bei der Nutzung: Die Schreibfunktion schwärzt jede Seite als letzten Schritt (auch erhaltene Notizen, verwaiste Seiten und vom Panel oder von Claude gespeicherte Texte). Ältere Dateien werden beim nächsten Neuaufbau nachträglich gesäubert. Auch KI-Cache, Diagramm-Daten, Logs und Fehlermeldungen laufen durch denselben Schwärzer (`redaction.py`). Zusätzlich wird alles vor dem Versand an eine KI nochmals geschwärzt.
+
+**Restrisiko (ehrlich):** Ein Schwärzer erkennt Muster, keine Absichten. Nicht zuverlässig erkannt werden: Geheimnisse in frei formuliertem Text oder in Notizen ohne Schlüsselwort davor („mein WLAN ist Sommer2024“), kurze oder nur mit Wörtern gebildete Passwörter ohne Schlüsselname (z. B. in einem Template-Text), Werte, die der Schlüsselname nicht verrät (`foo: hunter2`), Geheimnisse, die zerlegt oder verändert wurden (Teile in verschiedenen Feldern, Base64 mit Zeilenumbrüchen), und Zugangsdaten, die nirgends in `secrets.yaml` stehen und kein erkennbares Muster haben. Als Faustregel: Alles, was in `secrets.yaml` steht oder `password`/`token`/`api_key` heißt, ist sicher geschwärzt; alles andere nicht garantiert. Schau vor dem Teilen des Wiki-Ordners (Git, Cloud, KI) kurz drüber und schreibe keine Passwörter in Notizen.
 
 ## Optional: KI-Erklärung (Standard: aus)
 
