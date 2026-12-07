@@ -44,6 +44,10 @@ const UI = {
     zoom_out: "Verkleinern",
     fit: "Alles zeigen",
     fullscreen: "Vollbild",
+    tree_home: "Zuhause", tree_topics: "Themen", tree_more: "Weitere Seiten", tree_tech: "Technik",
+    on_page: "Auf dieser Seite", chip_on: "an", chip_off: "aus", chip_last: "zuletzt", chip_warn: "Hinweise",
+    flow_title: "Auf einen Blick", flow_when: "Wenn", flow_if: "Und nur wenn", flow_then: "Dann",
+    local_graph: "Verbindungen", pages_menu: "Seiten", short_label: "Kurz gesagt",
     find_node: "Im Diagramm suchen",
     open_page: "Wiki-Seite öffnen",
     connected: "Verbunden mit",
@@ -111,6 +115,10 @@ const UI = {
     zoom_out: "Zoom out",
     fit: "Show all",
     fullscreen: "Fullscreen",
+    tree_home: "Home", tree_topics: "Topics", tree_more: "More pages", tree_tech: "Technical",
+    on_page: "On this page", chip_on: "on", chip_off: "off", chip_last: "last", chip_warn: "notes",
+    flow_title: "At a glance", flow_when: "When", flow_if: "Only if", flow_then: "Then",
+    local_graph: "Connections", pages_menu: "Pages", short_label: "In short",
     find_node: "Search in diagram",
     open_page: "Open wiki page",
     connected: "Connected to",
@@ -293,6 +301,87 @@ function resolvePath(from, href) {
 
 // Brotkrumen: Übersicht › Typ › Seite
 const HOME_PAGE = "overview/big-picture.md";
+const UNASSIGNED_PAGE = "technical/unassigned.md";
+
+// Seitenbaum: Zuhause, Themen (aus dem Graphen), weitere Seiten, Technik.
+function buildTree(pages, graph) {
+  const byPath = new Map(pages.map((p) => [p.path, p]));
+  const nodes = (graph && graph.nodes) || [];
+  const edges = (graph && graph.edges) || [];
+  const nodeById = new Map(nodes.map((n) => [n.id, n]));
+  const projectByTitle = new Map(pages.filter((p) => p.kind === "project").map((p) => [p.title, p.path]));
+  const home = pages.filter((p) => p.kind === "overview").map((p) => ({ path: p.path, title: p.title, kind: p.kind }));
+  const topics = nodes
+    .filter((n) => n.kind === "topic")
+    .sort((a, b) => String(a.title).localeCompare(String(b.title)))
+    .map((n) => {
+      const kids = edges
+        .filter((e) => e.source === n.id && e.rel === "contains")
+        .map((e) => nodeById.get(e.target))
+        .filter((c) => c && c.path && byPath.has(c.path))
+        .map((c) => ({ path: c.path, title: c.title, kind: c.kind }));
+      kids.sort((a, b) => a.title.localeCompare(b.title));
+      return { id: n.id, path: projectByTitle.get(n.title) || n.path, title: n.title, kind: "topic", count: kids.length, children: kids };
+    });
+  const used = new Set([...home.map((h) => h.path), ...topics.flatMap((t) => [t.path, ...t.children.map((c) => c.path)])]);
+  const more = ["area", "integration", "dashboard", "glossary"]
+    .map((kind) => ({ kind, items: pages.filter((p) => p.kind === kind).map((p) => ({ path: p.path, title: p.title, kind })).sort((a, b) => a.title.localeCompare(b.title)) }))
+    .filter((g) => g.items.length);
+  const tech = pages.filter((p) => p.kind === "index" && p.path !== "index.md").map((p) => ({ path: p.path, title: p.title, kind: p.kind }));
+  return { home, topics, more, tech, used };
+}
+
+function sectionToc(html) {
+  const out = [];
+  const re = /<h2>([\s\S]*?)<\/h2>/g;
+  let m;
+  while ((m = re.exec(html))) out.push({ id: slug(m[1].replace(/<[^>]+>/g, "")), title: m[1].replace(/<[^>]+>/g, "") });
+  const fold = /<details class="fold"><summary>([\s\S]*?)<\/summary>/g;
+  while ((m = fold.exec(html))) out.push({ id: slug(m[1].replace(/<[^>]+>/g, "")), title: m[1].replace(/<[^>]+>/g, "") });
+  return out;
+}
+
+// Seitenkopf-Chips, Kurzfassung als Karte, Ablauf-Kacheln, Technik eingeklappt.
+function decoratePage(html, page, t) {
+  const meta = (page && page.meta) || {};
+  let out = html;
+  const chips = [];
+  if (meta.state) chips.push(`<span class="chip-s ${meta.state === "on" ? "ok" : "off"}">● ${esc(meta.state_text || (meta.state === "on" ? t("chip_on") : t("chip_off")))}</span>`);
+  if (meta.last_triggered) chips.push(`<span class="chip-s">${esc(t("chip_last"))}: ${esc(meta.last_triggered)}</span>`);
+  for (const l of meta.labels || []) chips.push(`<span class="chip-s">🏷 ${esc(l)}</span>`);
+  if (meta.warnings) chips.push(`<span class="chip-s warn">⚠ ${meta.warnings} ${esc(t("chip_warn"))}</span>`);
+  const flow = meta.flow;
+  let tiles = "";
+  if (flow && (flow.then || []).length) {
+    const tile = (label, items) => (items.length ? `<div class="tile"><b>${esc(label)}</b><ul>${items.slice(0, 4).map((i) => `<li>${inline(esc(i))}</li>`).join("")}</ul></div>` : "");
+    const parts = [tile(t("flow_when"), flow.when || []), tile(t("flow_if"), flow.only_if || []), tile(t("flow_then"), flow.then || [])].filter(Boolean);
+    tiles = `<div class="flowtiles" aria-label="${esc(t("flow_title"))}">${parts.join('<span class="arrow">→</span>')}</div>`;
+  }
+  out = out.replace(/(<h2>(?:Kurz gesagt|In short)<\/h2>)([\s\S]*?)(?=<h2>|$)/, (_m, _h, body) => `<div class="sumcard"><b>${esc(t("short_label"))}</b>${body}</div>${tiles}`);
+  if (tiles && !out.includes("flowtiles")) out = out.replace(/(<h2>)/, `${tiles}$1`);
+  out = out.replace(/<h2>(Wann läuft sie\?|When does it run\?|Was passiert dann\?|What happens then\?|Technische Details|Technical details)<\/h2>([\s\S]*?)(?=<h2>|$)/g,
+    (_m, title, body) => `<details class="fold"><summary>${esc(title)}</summary>${body}</details>`);
+  if (chips.length) {
+    out = out.replace(/<p>(?:Status|State)\b[^<]*<\/p>/, "").replace(/<p><strong>(?:Labels?)\b[\s\S]*?<\/p>/, "");
+    out = out.replace(/<\/h1>/, `</h1><div class="chiprow">${chips.join("")}</div>`);
+  }
+  return out;
+}
+
+// Nachbarn eines Themas für den kleinen lokalen Graphen.
+function localGraph(graph, title) {
+  const nodes = (graph && graph.nodes) || [];
+  const center = nodes.find((n) => n.kind === "topic" && n.title === title);
+  if (!center) return null;
+  const ids = new Set();
+  for (const e of graph.edges || []) {
+    if (e.source === center.id) ids.add(e.target);
+    else if (e.target === center.id) ids.add(e.source);
+  }
+  const byId = new Map(nodes.map((n) => [n.id, n]));
+  const neighbors = [...ids].map((i) => byId.get(i)).filter(Boolean).slice(0, 18);
+  return { center, neighbors };
+}
 
 function breadcrumbs(page, byPath) {
   const crumbs = [];
@@ -523,7 +612,47 @@ const STYLE = `
   .content .inner { max-width:1000px; margin:0 auto; }
   :host([narrow]) .body { flex-direction:column; }
   :host([narrow]) .body[data-view="page"] .nav { flex:none; overflow:visible; padding:8px 8px 0; min-width:0; }
-  :host([narrow]) .body[data-view="page"] .nav > :not(.searchwrap) { display:none; }
+  :host([narrow]) .body[data-view="page"] .nav > :not(.navtop) { display:none; }
+  :host([narrow]) .toc { display:none; }
+  .navtop { display:flex; align-items:center; gap:4px; }
+  .navtop .searchwrap { flex:1; min-width:0; }
+  .navbtn { display:none; width:44px; height:44px; border:none; border-radius:50%; background:transparent; color:var(--primary-text-color); cursor:pointer; flex:none; }
+  :host([narrow]) .navbtn { display:inline-flex; align-items:center; justify-content:center; }
+  .body.treemode .chips, .body.treemode .count { display:none; }
+  .toc { width:220px; flex:none; padding:16px 8px; overflow:auto; font-size:13px; }
+  .toc h4, .tree h4 { margin:12px 8px 6px; color:var(--secondary-text-color); text-transform:uppercase; font-size:11px; letter-spacing:.8px; font-weight:500; }
+  .toc a { display:block; padding:5px 12px; border-left:2px solid var(--divider-color); color:var(--secondary-text-color); text-decoration:none; cursor:pointer; }
+  .toc a:hover, .toc a.on { color:var(--primary-color); border-left-color:var(--primary-color); }
+  @media (max-width:1100px) { .toc { display:none; } }
+  .tocsel { margin:0 0 8px; } .tocsel select { width:100%; height:40px; border-radius:8px; border:1px solid var(--divider-color); background:var(--card-background-color); color:var(--primary-text-color); padding:0 8px; font:inherit; }
+  .tree { list-style:none; margin:0; padding:0; font-size:14px; }
+  .tree li { margin:0; }
+  .tree .row { display:flex; align-items:center; gap:6px; min-height:36px; padding:4px 10px; border-radius:8px; cursor:pointer; }
+  .tree .row:hover { background:var(--secondary-background-color); }
+  .tree .row.active { background:color-mix(in srgb, var(--primary-color) 14%, transparent); color:var(--primary-color); font-weight:500; }
+  .tree .row ha-icon { --mdc-icon-size:18px; color:var(--secondary-text-color); flex:none; }
+  .tree .row .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  .tree .row .cnt { font-size:12px; color:var(--secondary-text-color); }
+  .tree .sub { list-style:none; margin:0 0 0 20px; padding:0; border-left:1px solid var(--divider-color); }
+  .tree .sub .row { color:var(--secondary-text-color); font-size:13px; }
+  .tree .sub .row.active { color:var(--primary-color); }
+  .chiprow { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }
+  .chip-s { border:1px solid var(--divider-color); border-radius:16px; padding:3px 12px; font-size:12px; background:var(--card-background-color); }
+  .chip-s.ok { background:color-mix(in srgb, var(--success-color, #43a047) 16%, transparent); border-color:var(--success-color, #43a047); }
+  .chip-s.warn { background:color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); border-color:var(--warning-color, #ffa600); }
+  .sumcard { background:color-mix(in srgb, var(--primary-color) 12%, var(--card-background-color)); border-radius:12px; padding:12px 18px; margin:12px 0; }
+  .sumcard b { display:block; margin-bottom:4px; }
+  .sumcard p { margin:4px 0; }
+  .flowtiles { display:flex; flex-wrap:wrap; align-items:stretch; gap:8px; margin:12px 0; }
+  .flowtiles .tile { flex:1 1 180px; background:var(--secondary-background-color); border-radius:12px; padding:10px 14px; min-width:0; }
+  .flowtiles .tile b { display:block; font-size:12px; text-transform:uppercase; letter-spacing:.6px; color:var(--secondary-text-color); margin-bottom:4px; }
+  .flowtiles .tile ul { margin:0; padding-left:16px; } .flowtiles .tile li { margin:2px 0; }
+  .flowtiles .arrow { align-self:center; color:var(--secondary-text-color); }
+  :host([narrow]) .flowtiles { flex-direction:column; } :host([narrow]) .flowtiles .arrow { transform:rotate(90deg); align-self:center; }
+  article details.fold > summary { cursor:pointer; font-weight:500; font-size:1.1em; }
+  .lgraph { margin-top:16px; } .lgraph svg { width:100%; height:240px; display:block; }
+  .lgraph .ln { stroke:var(--divider-color); } .lgraph circle { cursor:pointer; stroke:var(--card-background-color); stroke-width:1.5; }
+  .lgraph text { font-size:11px; fill:var(--primary-text-color); pointer-events:none; }
   :host([narrow]) .content { flex:1; min-height:0; }
   :host([narrow]) .body[data-view="list"] .nav { flex:1; min-height:0; }
   :host([narrow]) .body[data-view="list"] .content { display:none; }
@@ -534,6 +663,7 @@ const STYLE = `
                  background:var(--input-fill-color, var(--secondary-background-color)); color:var(--primary-text-color); outline:none; }
   input.search:focus { border-bottom:2px solid var(--primary-color); }
   .searchwrap { position:relative; }
+  .navtop .searchwrap { position:relative; }
   .searchwrap ha-icon { position:absolute; left:16px; top:16px; color:var(--secondary-text-color); --mdc-icon-size:24px; }
   .searchwrap label { position:absolute; left:48px; top:6px; font-size:12px; color:var(--secondary-text-color); pointer-events:none; }
   .chips { display:flex; flex-wrap:wrap; gap:8px; }
@@ -773,11 +903,12 @@ class HaAutoWikiPanel extends Base {
       <div class="pane" id="pane-overview">
         <div class="body" id="body" data-view="page">
           <div class="nav">
+            <div class="navtop"><button class="navbtn" id="navbtn" aria-label="" title=""><ha-icon icon="mdi:menu"></ha-icon></button>
             <div class="searchwrap">
               ${this._icon("mdi:magnify")}
               <label for="search" id="search-label"></label>
               <input class="search" id="search" type="search" autocomplete="off" value="${esc(this._query)}">
-            </div>
+            </div></div>
             <div class="chips" id="chips"></div>
             <div class="count" id="count"></div>
             <ha-card><ul class="list" id="list"></ul></ha-card>
@@ -785,11 +916,13 @@ class HaAutoWikiPanel extends Base {
           <div class="content">
             <div class="inner">
               <div class="crumbs" id="crumbs"></div>
+              <div class="tocsel" id="tocsel" hidden></div>
               <div class="banner" id="banner"></div>
               <ha-card class="pagecard"><div class="actions" id="actions"></div><article id="page"></article></ha-card>
               <div class="meta" id="meta"></div>
             </div>
           </div>
+          <aside class="toc" id="toc" aria-label=""></aside>
         </div>
       </div>
       <div class="pane" id="pane-map" hidden>
@@ -836,6 +969,27 @@ class HaAutoWikiPanel extends Base {
       }
     });
     on("#rebuild", "click", () => this._rebuild());
+    on("#toc", "click", (e) => {
+      const a = e.target.closest("a[data-anchor]");
+      if (a) this._scrollTo("#page", a.dataset.anchor);
+    });
+    on("#tocsel", "change", (e) => {
+      if (e.target.value) this._scrollTo("#page", e.target.value);
+      e.target.value = "";
+    });
+    on("#navbtn", "click", () => {
+      this._view = this._view === "list" ? "page" : "list";
+      this._updateToolbar();
+    });
+    this._keyHandler = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k" && this.isConnected && !this.hidden) {
+        e.preventDefault();
+        if (this._tab !== "overview") this._setTab("overview");
+        this.$("#search").focus();
+        this.$("#search").select();
+      }
+    };
+    window.addEventListener("keydown", this._keyHandler);
     on("#back", "click", () => {
       this._view = this._view === "page" ? "list" : "page";
       this._updateToolbar();
@@ -878,7 +1032,9 @@ class HaAutoWikiPanel extends Base {
   }
 
   _renderLabels() {
-    this.$("#search-label").textContent = this.t("search");
+    this.$("#search-label").textContent = this.t("search") + " (Strg+K)";
+    this.$("#navbtn").title = this.t("pages_menu");
+    this.$("#navbtn").setAttribute("aria-label", this.t("pages_menu"));
     this.$("#gsearch-label").textContent = this.t("find_node");
     this.$("#dhint").textContent = this.t("hint");
     this.$("#zin").title = this.t("zoom_in");
@@ -947,8 +1103,16 @@ class HaAutoWikiPanel extends Base {
   }
 
   _scrollTo(sel, anchor) {
-    const target = [...this.shadowRoot.querySelectorAll(`${sel} h2`)].find((h) => slug(h.textContent) === anchor);
-    if (target) target.scrollIntoView();
+    const target = [...this.shadowRoot.querySelectorAll(`${sel} h2, ${sel} summary`)].find((h) => slug(h.textContent) === anchor);
+    if (target) {
+      const det = target.closest("details");
+      if (det) det.open = true;
+      target.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  disconnectedCallback() {
+    if (this._keyHandler) window.removeEventListener("keydown", this._keyHandler);
   }
 
   _onLink(e, from) {
@@ -1065,8 +1229,57 @@ class HaAutoWikiPanel extends Base {
     );
   }
 
+  _renderTree() {
+    const list = this.$("#list");
+    const tree = buildTree(this._pages, this._graph);
+    const curKids = (tp) => tp.children.some((c) => c.path === this._current) || tp.path === this._current;
+    const row = (it, extra = "") => `<li><div class="row ${it.path === this._current ? "active" : ""}" data-path="${esc(it.path)}">${extra}<span class="grow">${esc(it.title)}</span></div></li>`;
+    const iconFor = (kind) => this._icon(ICONS[kind] || "mdi:file-document");
+    let html = `<h4>${esc(this.t("tree_home"))}</h4>` + tree.home.map((it) => row(it, iconFor("overview"))).join("");
+    if (this._byPath.has("index.md")) html += row({ path: "index.md", title: this.t("all_pages") }, iconFor("index"));
+    if (tree.topics.length) {
+      html += `<h4>${esc(this.t("tree_topics"))}</h4>`;
+      for (const tp of tree.topics) {
+        const open = this._open_topics?.has(tp.id) || curKids(tp);
+        html += `<li><div class="row ${tp.path === this._current ? "active" : ""}" data-path="${esc(tp.path)}" data-topic="${esc(tp.id)}">${this._icon(open ? "mdi:chevron-down" : "mdi:chevron-right")}<span class="grow">${esc(tp.title)}</span><span class="cnt">${tp.count}</span></div>`;
+        if (open && tp.children.length) html += `<ul class="sub">${tp.children.map((c) => row(c)).join("")}</ul>`;
+        html += "</li>";
+      }
+    }
+    for (const g of tree.more) {
+      html += `<h4>${esc(this.t(g.kind))}</h4>` + g.items.map((it) => row(it)).join("");
+    }
+    if (tree.tech.length) html += `<h4>${esc(this.t("tree_tech"))}</h4>` + tree.tech.map((it) => row(it, iconFor("index"))).join("");
+    list.className = "tree";
+    list.innerHTML = html;
+    list.querySelectorAll(".row[data-path]").forEach((el) =>
+      el.addEventListener("click", (e) => {
+        const caret = e.target.closest("ha-icon") && el.dataset.topic;
+        if (caret) {
+          this._open_topics = this._open_topics || new Set();
+          if (this._open_topics.has(el.dataset.topic)) this._open_topics.delete(el.dataset.topic);
+          else this._open_topics.add(el.dataset.topic);
+          this._renderTree();
+          return;
+        }
+        if (el.dataset.topic) {
+          this._open_topics = this._open_topics || new Set();
+          this._open_topics.add(el.dataset.topic);
+        }
+        this._open(el.dataset.path);
+      })
+    );
+  }
+
   _renderList() {
     const list = this.$("#list");
+    const treeMode = !this._query && !this._kind && this._pages.length > 0;
+    this.$("#body").classList.toggle("treemode", treeMode);
+    if (treeMode) {
+      this._renderTree();
+      return;
+    }
+    list.className = "list";
     const pages = searchPages(this._pages, this._query, this._kind);
     this.$("#count").textContent = `${pages.length} ${this.t("results")}`;
     list.innerHTML = pages.length
@@ -1083,7 +1296,12 @@ class HaAutoWikiPanel extends Base {
 
   _renderPage() {
     const page = this._byPath.get(this._current) || this._byPath.get(HOME_PAGE) || this._byPath.get("index.md");
-    this.$("#page").innerHTML = this._articleHtml(page);
+    const editing = this._edit && page && this._edit.path === page.path;
+    const rawHtml = this._articleHtml(page);
+    const html = editing ? rawHtml : decoratePage(rawHtml, page, (k) => this.t(k));
+    this.$("#page").innerHTML = html;
+    this._renderToc(editing ? [] : sectionToc(html));
+    this._renderLocalGraph(page);
     const crumbs = breadcrumbs(page, this._byPath);
     const allPages = page && page.path === HOME_PAGE && this._byPath.has("index.md");
     this.$("#crumbs").innerHTML =
@@ -1099,6 +1317,48 @@ class HaAutoWikiPanel extends Base {
     if (d.generated_at) bits.push(`${this.t("generated")}: ${d.generated_at}`);
     if (d.version) bits.push(`Auto Wiki v${d.version}`);
     this.$("#meta").textContent = bits.join(" · ");
+  }
+
+  _renderToc(items) {
+    const toc = this.$("#toc");
+    toc.setAttribute("aria-label", this.t("on_page"));
+    const sel = this.$("#tocsel");
+    if (items.length < 2) {
+      toc.innerHTML = "";
+      sel.hidden = true;
+      return;
+    }
+    toc.innerHTML = `<h4>${esc(this.t("on_page"))}</h4>` + items.map((i) => `<a data-anchor="${esc(i.id)}">${esc(i.title)}</a>`).join("");
+    sel.hidden = !this._narrow;
+    sel.innerHTML = `<select aria-label="${esc(this.t("on_page"))}"><option value="">${esc(this.t("on_page"))}</option>${items.map((i) => `<option value="${esc(i.id)}">${esc(i.title)}</option>`).join("")}</select>`;
+  }
+
+  _renderLocalGraph(page) {
+    this.$("#page").querySelector(".lgraph")?.remove();
+    if (!page || page.kind !== "project") return;
+    const g = localGraph(this._graph, page.title);
+    if (!g || !g.neighbors.length) return;
+    const W = 520, H = 240, cx = W / 2, cy = H / 2, R = 92;
+    const n = g.neighbors.length;
+    const color = (k) => NODE_COLOR[k] || "var(--primary-color)";
+    const pts = g.neighbors.map((nb, i) => {
+      const a = (i / n) * Math.PI * 2 - Math.PI / 2;
+      return { nb, x: cx + Math.cos(a) * R * 1.6, y: cy + Math.sin(a) * R };
+    });
+    const svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(this.t("local_graph"))}">` +
+      pts.map((p) => `<line class="ln" x1="${cx}" y1="${cy}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}"/>`).join("") +
+      pts.map((p) => `<circle data-path="${esc(p.nb.path || "")}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="8" fill="${color(p.nb.kind)}"><title>${esc(p.nb.title)}</title></circle><text x="${p.x.toFixed(1)}" y="${(p.y + 20).toFixed(1)}" text-anchor="middle">${esc(String(p.nb.title).slice(0, 22))}</text>`).join("") +
+      `<circle cx="${cx}" cy="${cy}" r="14" fill="var(--primary-color)"/><text x="${cx}" y="${cy - 20}" text-anchor="middle" style="font-weight:500">${esc(g.center.title)}</text></svg>`;
+    const card = document.createElement("div");
+    card.className = "lgraph";
+    card.innerHTML = `<h2>${esc(this.t("local_graph"))}</h2>${svg}`;
+    card.addEventListener("click", (e) => {
+      const c = e.target.closest("circle[data-path]");
+      if (c && c.dataset.path && this._byPath.has(c.dataset.path.split("#")[0])) this._open(c.dataset.path);
+    });
+    const article = this.$("#page");
+    const tech = article.querySelector("details.fold:last-of-type");
+    article.insertBefore(card, tech || null);
   }
 
   // ------------------------------------------------------------ Landkarte
@@ -1455,5 +1715,5 @@ if (typeof customElements !== "undefined") {
   customElements.define("ha-auto-wiki-panel", HaAutoWikiPanel);
 }
 if (typeof module !== "undefined") {
-  module.exports = { sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
+  module.exports = { buildTree, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
 }
