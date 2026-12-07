@@ -46,8 +46,8 @@ def test_quirks_helpers_and_disabled_state():
     bbq1 = bbq_automations()[0]
     quirks = scan_quirks(bbq1.config, T, name, state="off")
     joined = "\n".join(quirks)
-    assert "Zieltemperatur Fühler 1 (`input_number.bbq_ziel_1`)" in joined
-    assert "Alarm Fühler 1 (`input_boolean.bbq_alarm_1`)" in joined
+    assert "Zieltemperatur Fühler 1" in joined and "input_number" not in joined
+    assert "Alarm Fühler 1" in joined
     assert "aktuell ausgeschaltet" in joined
 
 
@@ -67,7 +67,7 @@ def test_dashboard_structure():
     assert cards[1].type == "custom:mushroom-entity-card" and cards[1].depth == 1
     button = next(c for c in cards if c.type == "button")
     assert button.actions == [
-        "Tippen: führt „script.bbq_alarm_quittieren“ aus",
+        "Tippen: startet das Skript **BBQ Alarm quittieren**",
         "Gedrückt halten: wechselt zu „/dashboard-bbq/einstellungen“",
     ]
     cond = next(c for c in cards if c.type == "conditional")

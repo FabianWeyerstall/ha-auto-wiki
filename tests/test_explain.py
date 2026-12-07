@@ -72,7 +72,7 @@ def test_service_calls():
         "stelle **Heizung Wohnzimmer** auf 21.5 °C"
     assert e.service_call("script.bbq_alarm_quittieren", {}) == "starte das Skript **BBQ Alarm quittieren**"
     assert e.service_call("notify.mobile_app_pixel", {"data": {"message": "Hallo"}}) == \
-        "sende eine Benachrichtigung über „notify.mobile_app_pixel“: „Hallo“"
+        "sende eine Benachrichtigung an das Handy „pixel“: „Hallo“"
     assert e.service_call("input_boolean.turn_off", {"target": {"entity_id": ["input_boolean.bbq_alarm_1", "input_boolean.bbq_alarm_2"]}}) == \
         "schalte **Alarm Fühler 1** und **Alarm Fühler 2** aus"
     assert e.service_call("rest_command.garage", {}) == "führe „rest_command.garage“ aus"
@@ -87,7 +87,7 @@ def test_nested_actions_choose_if_wait():
     assert "1:sonst" in texts
     assert any(t.startswith("0:falls gilt: **Sonne** ist „unter dem Horizont“") for t in texts)
     assert "2:schalte **Terrassenlicht** ein (Helligkeit 60 %)" in texts
-    assert texts[-1].startswith("0:warte bis die Formel wahr ist") and "(höchstens 10 Minuten)" in texts[-1]
+    assert texts[-1] == "0:warte, bis **Grillthermometer online** ist „an“ (höchstens 10 Minuten)"
 
 
 def test_summary_sentence():
@@ -193,3 +193,13 @@ def test_page_level_failure_creates_fallback_page(monkeypatch):
     pages = {p.path: p.text for p in rm.MarkdownRenderer(snapshot()).render()}
     assert "page boom" in pages["automations/1650000000000.md"]
     assert "automations/1650000000002.md" in pages
+
+
+def test_simple_templates_become_sentences():
+    e = ex()
+    assert e.template_text("{{ is_state('light.flur', 'on') }}") == "**Flur Licht** ist „an“"
+    assert e.template_text("{{ states('sensor.grill_garraum') | float(0) > 150 and not is_state('binary_sensor.grill_online','off') }}") == \
+        "**Garraum-Temperatur** über 150 liegt und **Grillthermometer online** nicht „aus“ ist"
+    assert e.template_text("{{ now().hour > 6 }}") is None
+    assert e.trigger({"trigger": "template", "value_template": "{{ is_state('light.flur','on') }}"}) == "wenn wenn **Flur Licht** ist „an“".replace("wenn wenn", "wenn")
+    assert e.condition({"condition": "template", "value_template": "{{ states('sensor.grill_garraum') | int < 90 }}"}) == "**Garraum-Temperatur** unter 90 liegt"
