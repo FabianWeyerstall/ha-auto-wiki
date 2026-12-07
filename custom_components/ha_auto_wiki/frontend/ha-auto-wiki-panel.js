@@ -19,7 +19,7 @@ const UI = {
     overview: "Zusammenhänge",
     glossary: "Glossar",
     custom: "Eigene Seiten", k_page: "Eigene Seite",
-    cp_new: "Neue Seite", cp_edit: "Seite bearbeiten", cp_hint: "Für Wissen, das nirgends automatisch erfasst wird: Eigenheiten, Zugangswege, Anleitungen. Schreibe in Markdown. Verweise auf andere Wiki-Seiten schreibst du als [[Titel]]. Passwörter bitte nicht eintragen, sie werden beim Speichern geschwärzt, soweit erkennbar.",
+    cp_preview: "Vorschau", cp_new: "Neue Seite", cp_edit: "Seite bearbeiten", cp_hint: "Für Wissen, das nirgends automatisch erfasst wird: Eigenheiten, Zugangswege, Anleitungen. Schreibe in Markdown. Verweise auf andere Wiki-Seiten schreibst du als [[Titel]]. Passwörter bitte nicht eintragen, sie werden beim Speichern geschwärzt, soweit erkennbar.",
     cp_title_label: "Titel", cp_category: "Kategorie (optional)", cp_labels: "Themen-Labels, durch Komma getrennt (optional)", cp_text: "Text (Markdown)",
     cp_save: "Speichern", cp_cancel: "Abbrechen", cp_delete: "Seite löschen", cp_delete_confirm: "Wirklich löschen? Das lässt sich nicht rückgängig machen.",
     cp_title_missing: "Bitte einen Titel eingeben.", cp_none: "Noch keine eigenen Seiten.",
@@ -66,7 +66,7 @@ const UI = {
     unl_title: "Ohne Label: direkt in Home Assistant labeln",
     unl_intro: "Diese Automationen und Skripte haben kein Label. Das Label wird in Home Assistant selbst gespeichert, dort stimmt es dann auch.",
     unl_apply: "Setzen",
-    unl_apply_all: "Alle Vorschläge übernehmen",
+    unl_apply_all: "Alle Vorschläge übernehmen", unl_select_all: "Alle auswählen", unl_bulk_ph: "Label für Auswahl", unl_bulk_apply: "Auswahl labeln", unl_bulk_need: "Bitte Einträge auswählen und ein Label eintragen.",
     unl_placeholder: "Label wählen oder neu tippen",
     unl_done: "Label gesetzt",
     unl_open_ha: "In Home Assistant öffnen",
@@ -98,7 +98,7 @@ const UI = {
     overview: "How it fits together",
     glossary: "Glossary",
     custom: "Custom pages", k_page: "Custom page",
-    cp_new: "New page", cp_edit: "Edit page", cp_hint: "For knowledge that is not captured automatically: quirks, access routes, how-tos. Write Markdown. Link to other wiki pages with [[Title]]. Please do not enter passwords; they are redacted on save where recognisable.",
+    cp_preview: "Preview", cp_new: "New page", cp_edit: "Edit page", cp_hint: "For knowledge that is not captured automatically: quirks, access routes, how-tos. Write Markdown. Link to other wiki pages with [[Title]]. Please do not enter passwords; they are redacted on save where recognisable.",
     cp_title_label: "Title", cp_category: "Category (optional)", cp_labels: "Topic labels, comma separated (optional)", cp_text: "Text (Markdown)",
     cp_save: "Save", cp_cancel: "Cancel", cp_delete: "Delete page", cp_delete_confirm: "Really delete? This cannot be undone.",
     cp_title_missing: "Please enter a title.", cp_none: "No custom pages yet.",
@@ -145,7 +145,7 @@ const UI = {
     unl_title: "Without a label: label directly in Home Assistant",
     unl_intro: "These automations and scripts have no label. The label is stored in Home Assistant itself, so it is right there too.",
     unl_apply: "Set",
-    unl_apply_all: "Apply all suggestions",
+    unl_apply_all: "Apply all suggestions", unl_select_all: "Select all", unl_bulk_ph: "Label for selection", unl_bulk_apply: "Label selection", unl_bulk_need: "Select entries and enter a label.",
     unl_placeholder: "Pick a label or type a new one",
     unl_done: "Label set",
     unl_open_ha: "Open in Home Assistant",
@@ -775,6 +775,7 @@ const STYLE = `
   .vmove:hover { color:var(--primary-color); }
   .pe-l { display:block; margin:10px 0; font-size:13px; color:var(--secondary-text-color); }
   .pe-in { display:block; width:100%; height:40px; margin-top:4px; padding:0 10px; border:1px solid var(--divider-color); border-radius:8px; background:var(--card-background-color); color:var(--primary-text-color); font:inherit; font-size:15px; }
+  .pe-preview { min-height:120px; padding:8px 14px; border:1px dashed var(--divider-color); border-radius:8px; margin-top:4px; }
   .pageeditor textarea.note { width:100%; margin-top:4px; }
   .btn.danger { color:var(--error-color, #db4437); border-color:var(--error-color, #db4437); }
   .vchip { border:1px solid var(--divider-color); border-radius:16px; padding:4px 12px; background:var(--card-background-color); color:var(--primary-text-color); font:inherit; font-size:13px; cursor:pointer; }
@@ -858,6 +859,7 @@ const STYLE = `
   .pagecard { padding:8px 24px 24px; }
   .unl[hidden] { display:none; }
   .unl h2 { margin:8px 0; font-size:var(--ha-font-size-xl, 20px); font-weight:var(--ha-font-weight-normal, 400); }
+  .unl-bulk { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; margin:8px 0; }
   .unl-list { list-style:none; margin:0; padding:0; }
   .unl-list li { display:flex; flex-wrap:wrap; align-items:center; gap:8px 12px; padding:10px 0; border-top:1px solid var(--divider-color); }
   .unl-list li.done { opacity:.6; }
@@ -947,6 +949,10 @@ const STYLE = `
 `;
 
 const Base = typeof HTMLElement !== "undefined" ? HTMLElement : class {};
+
+function previewHtml(text) {
+  return renderMarkdown(String(text).replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, a, b) => "**" + (b || a) + "**"));
+}
 
 class HaAutoWikiPanel extends Base {
   constructor() {
@@ -1147,7 +1153,8 @@ class HaAutoWikiPanel extends Base {
       if (a) this._scrollTo("#page", a.dataset.anchor);
     });
     on("#page", "click", (e) => {
-      if (e.target.closest("[data-pe-save]")) this._savePage();
+      if (e.target.closest("[data-pe-preview]")) this._togglePreview(e.target.closest("[data-pe-preview]"));
+      else if (e.target.closest("[data-pe-save]")) this._savePage();
       else if (e.target.closest("[data-pe-cancel]")) {
         this._pageEdit = null;
         this._renderPage();
@@ -1506,7 +1513,9 @@ class HaAutoWikiPanel extends Base {
       <label class="pe-l">${esc(this.t("cp_labels"))}<input id="pe-labels" class="pe-in" list="pe-lbls" autocomplete="off"></label>
       <datalist id="pe-lbls">${labels.map((c) => `<option value="${esc(c)}"></option>`).join("")}</datalist>
       <label class="pe-l">${esc(this.t("cp_text"))}<textarea id="pe-text" class="note" rows="16"></textarea></label>
+      <div id="pe-preview" class="pe-preview article" hidden></div>
       <div class="actions">
+        <button class="btn" data-pe-preview aria-pressed="false">${this._icon("mdi:eye")}${esc(this.t("cp_preview"))}</button>
         <button class="btn primary" data-pe-save ${e.busy ? "disabled" : ""}>${esc(this.t(e.busy ? "saving" : "cp_save"))}</button>
         <button class="btn" data-pe-cancel ${e.busy ? "disabled" : ""}>${esc(this.t("cp_cancel"))}</button>
         ${e.mode === "edit" ? `<button class="btn danger" data-pe-delete ${e.busy ? "disabled" : ""}>${esc(this.t(e.confirm ? "cp_delete_confirm" : "cp_delete"))}</button>` : ""}
@@ -1526,6 +1535,18 @@ class HaAutoWikiPanel extends Base {
     set("#pe-text", e.text);
     e.filled = true;
     if (e.mode === "new") this.shadowRoot.querySelector("#pe-title")?.focus?.();
+  }
+
+  _togglePreview(btn) {
+    const e = this._pageEdit;
+    const box = this.$("#pe-preview");
+    const ta = this.$("#pe-text");
+    if (!e || !box || !ta) return;
+    const on = box.hidden;
+    box.hidden = !on;
+    ta.parentElement.hidden = on;
+    btn.setAttribute("aria-pressed", String(on));
+    if (on) box.innerHTML = previewHtml(e.text || "");
   }
 
   _pageEditInput(target) {
@@ -1833,6 +1854,7 @@ class HaAutoWikiPanel extends Base {
       .map((u, i) => {
         const hint = u.suggestion ? this.t("unl_sug_basis_" + u.basis) + (u.label_exists ? "" : ` (${this.t("unl_sug_new")})`) : "";
         return `<li data-i="${i}">
+          <input type="checkbox" class="unl-sel" aria-label="${esc(u.title)}">
           <div class="unl-name"><a href="#" data-href="${esc(u.path)}">${esc(u.title)}</a>
             <span class="unl-hint">${esc(hint)}</span></div>
           <input class="unl-in" list="unl-labels" value="${esc(u.suggestion || "")}" placeholder="${esc(this.t("unl_placeholder"))}" aria-label="${esc(this.t("unl_placeholder"))}">
@@ -1846,9 +1868,15 @@ class HaAutoWikiPanel extends Base {
     box.hidden = false;
     box.innerHTML = `<h2>${esc(this.t("unl_title"))}</h2><p>${esc(this.t("unl_intro"))}</p>
       ${withSug ? `<div class="actions"><button class="btn" data-act="all">${esc(this.t("unl_apply_all"))} (${withSug})</button></div>` : ""}
+      <div class="unl-bulk"><label><input type="checkbox" id="unl-all"> ${esc(this.t("unl_select_all"))}</label>
+        <input class="unl-in" id="unl-bulk-in" list="unl-labels" placeholder="${esc(this.t("unl_bulk_ph"))}">
+        <button class="btn primary" data-act="bulk">${esc(this.t("unl_bulk_apply"))}</button><span class="unl-msg" id="unl-bulk-msg" role="status"></span></div>
       <datalist id="unl-labels">${labels}</datalist><ul class="unl-list">${rows}</ul>`;
     if (!this._unlWired) {
       this._unlWired = true;
+      box.addEventListener("change", (e) => {
+        if (e.target.id === "unl-all") box.querySelectorAll(".unl-sel").forEach((c) => (c.checked = e.target.checked));
+      });
       box.addEventListener("click", (e) => {
         const nav = e.target.closest("a[data-href]");
         if (nav) {
@@ -1861,6 +1889,7 @@ class HaAutoWikiPanel extends Base {
         const act = e.target.closest("button[data-act]");
         if (!act) return;
         if (act.dataset.act === "all") this._applyAllLabels();
+        else if (act.dataset.act === "bulk") this._applyBulk();
         else {
           const li = act.closest("li");
           this._setLabel(Number(li.dataset.i), li.querySelector("input").value.trim());
@@ -1888,6 +1917,20 @@ class HaAutoWikiPanel extends Base {
       if (msg) msg.textContent = String(err?.message || err?.code || err);
       return false;
     }
+  }
+
+  async _applyBulk() {
+    const box = this.$("#unl");
+    const label = box.querySelector("#unl-bulk-in").value.trim();
+    const msg = box.querySelector("#unl-bulk-msg");
+    const idx = [...box.querySelectorAll("li")].filter((li) => li.querySelector(".unl-sel")?.checked).map((li) => Number(li.dataset.i));
+    if (!label || !idx.length) {
+      msg.textContent = this.t("unl_bulk_need");
+      return;
+    }
+    let ok = 0;
+    for (const i of idx) if (await this._setLabel(i, label)) ok++;
+    msg.textContent = `✓ ${ok}/${idx.length}`;
   }
 
   async _applyAllLabels() {
@@ -2159,5 +2202,5 @@ if (typeof customElements !== "undefined") {
   customElements.define("ha-auto-wiki-panel", HaAutoWikiPanel);
 }
 if (typeof module !== "undefined") {
-  module.exports = { buildTree, applyOrder, moveSection, moveBefore, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
+  module.exports = { previewHtml, buildTree, applyOrder, moveSection, moveBefore, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
 }

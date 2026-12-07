@@ -358,12 +358,23 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]
         if not managers:
             raise HomeAssistantError("Auto Wiki is not set up")
-        return await managers[0].async_set_label(call.data["entity_id"], call.data["label"], create=call.data["create"])
+        ids = call.data["entity_id"]
+        if isinstance(ids, str):
+            return await managers[0].async_set_label(ids, call.data["label"], create=call.data["create"])
+        done: list[str] = []
+        failed: dict[str, str] = {}
+        for entity_id in ids:
+            try:
+                await managers[0].async_set_label(entity_id, call.data["label"], create=True if done else call.data["create"])
+                done.append(entity_id)
+            except HomeAssistantError as err:
+                failed[entity_id] = str(err)
+        return {"labelled": done, "failed": failed}  # type: ignore[dict-item]
 
     hass.services.async_register(
         DOMAIN, "set_label", _set_label,
         schema=vol.Schema({
-            vol.Required("entity_id"): cv.entity_id,
+            vol.Required("entity_id"): vol.Any(cv.entity_id, vol.All([cv.entity_id], vol.Length(min=1, max=200))),
             vol.Required("label"): vol.All(cv.string, vol.Length(min=1, max=255)),
             vol.Optional("create", default=False): cv.boolean,
         }),

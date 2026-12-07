@@ -192,6 +192,10 @@ async def test_set_label_writes_to_registry_and_listed_as_unlabeled(ha: HomeAssi
     entry = er.async_get(ha).async_get("automation.garage_per_webhook")
     assert len(entry.labels) == 2
 
+    # Mehrere auf einmal
+    bulk = await ha.services.async_call(DOMAIN, "set_label", {"entity_id": ["automation.garage_per_webhook", "light.x"], "label": "Sammel", "create": True}, blocking=True, return_response=True)
+    assert bulk["labelled"] == ["automation.garage_per_webhook"] and "light.x" in bulk["failed"]
+
     # Fehler: unbekanntes Label ohne create, falsche Domain
     with pytest.raises(HomeAssistantError):
         await ha.services.async_call(DOMAIN, "set_label", {"entity_id": "automation.garage_per_webhook", "label": "Gibtsnicht"}, blocking=True)

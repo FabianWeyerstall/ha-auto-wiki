@@ -65,6 +65,7 @@ set_label:
       example: "automation.flur_licht"
       selector:
         entity:
+          multiple: true
           domain: [automation, script]
     label:
       required: true

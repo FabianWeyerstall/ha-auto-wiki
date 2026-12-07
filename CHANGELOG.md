@@ -3,6 +3,16 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.3.1
+
+**Deutsch**
+- Eigene Seiten: Vorschau-Knopf im Editor (Markdown wird gerendert, `[[Links]]` hervorgehoben).
+- Mehrere Automationen/Skripte auf einmal labeln: Auswahl-Kästchen und Sammel-Label in „Ohne Label“. Der Dienst `set_label` nimmt jetzt auch eine Liste von Entitäten (Antwort: `labelled`/`failed`).
+
+**English**
+- Custom pages: preview button in the editor (Markdown rendered, `[[links]]` highlighted).
+- Label several automations/scripts at once: checkboxes and a bulk label under "No label". The `set_label` service now also accepts a list of entities (response: `labelled`/`failed`).
+
 ## 0.3.0
 
 **Deutsch**

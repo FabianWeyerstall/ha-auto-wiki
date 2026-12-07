@@ -174,7 +174,7 @@
       "fields": {
         "entity_id": {
           "name": "Entity",
-          "description": "Automation or script."
+          "description": "Automation or script (several at once are allowed)."
         },
         "label": {
           "name": "Label",
