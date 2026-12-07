@@ -66,6 +66,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "integration_page_intro": "Geräte und Automationen der Integration „{name}“.",
         "project_page_intro": "Alles, was mit dem Label „{name}“ markiert ist, plus Automationen, die mit diesen Entitäten arbeiten.",
         "dashboard_url": "Adresse: `/{url}`",
+        "render_error": "⚠️ Teile dieser Seite konnten nicht automatisch erklärt werden ({part}): `{error}`. Das ist ein Fehler in Auto Wiki, nicht in deiner Automation. Die Konfiguration steht unten als YAML.",
         "orphaned_note": "Diese Seite gehört zu einem Objekt, das es nicht mehr gibt. Sie wurde nur behalten, weil sie Notizen enthält.",
         # Modus
         "mode_single": "Sperr-Logik (single): Solange der Ablauf läuft, werden weitere Auslöser ignoriert.",
@@ -262,6 +263,7 @@ TEXTS: dict[str, dict[str, str]] = {
         "integration_page_intro": "Devices and automations of the integration “{name}”.",
         "project_page_intro": "Everything tagged with the label “{name}”, plus automations that work with these entities.",
         "dashboard_url": "URL: `/{url}`",
+        "render_error": "⚠️ Parts of this page could not be explained automatically ({part}): `{error}`. This is a bug in Auto Wiki, not in your automation. The configuration is shown below as YAML.",
         "orphaned_note": "This page belongs to an object that no longer exists. It was only kept because it contains notes.",
         "mode_single": "Single: while it runs, further triggers are ignored.",
         "mode_restart": "Restart: if triggered again while running, it starts over. Typical for “lights off after X minutes without motion”.",
