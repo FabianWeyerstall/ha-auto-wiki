@@ -184,7 +184,7 @@ def test_device_actions_are_resolved_grouped_and_hash_free():
 def test_derived_purpose_and_affected_by_room():
     body = pages()["automations/1700000000099.md"].text
     assert "Steuert 12 Rollläden/Abdeckungen." in body
-    assert "Sie läuft zeitgesteuert: 1 Stunde nach Sonnenaufgang." in body
+    assert "Sie läuft zeitgesteuert." in body
     assert "Betroffen: Bad, Büro, Küche, Schlafzimmer" in body
     assert "Gehört zum Projekt „Rolladen“." in body
     assert "Automatisch abgeleitet" in body
@@ -199,7 +199,8 @@ def test_explicit_description_is_kept_and_purpose_added():
     purpose = text.split("## Zweck")[1].split("## Kurz gesagt")[0]
     assert "Warnt, wenn der Garraum zu heiß" in purpose
     assert "Automatisch abgeleitet" not in purpose
-    assert "Sie reagiert auf Zustände von Sensoren oder Geräten" in purpose
+    assert "Sie reagiert auf Zustände von Sensoren oder Geräten." in purpose
+    assert "wenn **Garraum-Temperatur**" not in purpose  # Auslöser stehen nur unter „Wann läuft sie?“
 
 
 def test_unresolvable_ids_never_appear_as_hashes():
@@ -270,8 +271,9 @@ def test_technical_section_holds_ids():
 def test_narrative_flow_for_branching_automation():
     text = pages()["automations/1700000000001.md"].text
     assert "## So läuft es ab" in text
-    assert "Sie hat 3 verschiedene Auslöser:" in text
-    assert "(Auslöser „zu_heiss“)" in text
+    assert "Sie hat 3 verschiedene Auslöser:" not in text  # steht schon unter „Wann läuft sie?“
+    flow = text.split("## So läuft es ab")[1].split("##")[0]
+    assert "Sie startet" not in flow and "verschiedene Auslöser" not in flow
     assert "Als Erstes unterscheidet sie die Fälle: falls gilt: der Auslöser war „zu_heiss“, dann sendet sie eine Benachrichtigung an das Handy „pixel“" in text
     assert "in allen anderen Fällen sendet sie eine Benachrichtigung an die Oberfläche von Home Assistant" in text
     assert "Danach prüft sie: falls gilt: **Sonne** ist „unter dem Horizont“, dann schaltet sie **Terrassenlicht** ein" in text
@@ -279,12 +281,21 @@ def test_narrative_flow_for_branching_automation():
 
 
 def test_narrative_english_and_script():
+    from custom_components.ha_auto_wiki.explain import Explainer
+    from custom_components.ha_auto_wiki.i18n import Translator
+    from custom_components.ha_auto_wiki.narrative import Narrator
+
+    snap = snapshot()
+    flur = next(a for a in snap.automations if a.key == "1650000000000")
+    tr = Translator("en")
+    nar = Narrator(Explainer(tr, snap.name), "automation")
+    text = " ".join(nar.narrate(flur.config, "automation"))
+    assert "It starts when **Bewegung Flur** changes to “on”." in text
+    assert "First, it turns on **Flur Licht** (brightness 30 %). Then it waits 2 minutes. Finally, it turns off **Flur Licht**." in text
+    # einfache Automation: kein doppelter Abschnitt „So läuft es ab“, nur „Kurz gesagt“ + Listen
     en = pages("en")["automations/1650000000000.md"].text
-    assert "It starts when **Bewegung Flur** changes to “on”." in en
-    assert "First, it turns on **Flur Licht** (brightness 30 %). Then it waits 2 minutes. Finally, it turns off **Flur Licht**." in en
-    script = pages()["scripts/bbq-alarm-quittieren.md"].text
-    assert "Als Erstes schaltet es **4 Schalter-Helfer** aus: Alarm Fühler 1," in script
-    assert "Danach startet es den Timer **Ruhezeit Fleisch** (10 Minuten)." in script
+    assert "## How it plays out" not in en and "## In short" in en and "## What happens then?" in en
+    assert "## So läuft es ab" not in pages()["scripts/bbq-alarm-quittieren.md"].text
 
 
 def test_patterns_are_recognised():

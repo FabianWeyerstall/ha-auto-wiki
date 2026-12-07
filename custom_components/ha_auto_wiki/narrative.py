@@ -114,6 +114,23 @@ class Narrator:
         return self.p3(lines[0][1]) if lines else ""
 
     # ------------------------------------------------------------- Gesamttext
+    FLOW_KEYS = ("choose", "if", "repeat", "parallel", "wait_template", "wait_for_trigger", "sequence")
+
+    def flow(self, config: dict[str, Any], kind: str) -> list[str]:
+        """Nur der Ablauf – und nur, wenn er mehr zeigt als die Liste „Was passiert dann?“.
+
+        Start und Bedingungen stehen schon unter „Wann läuft sie?“ und werden hier nicht wiederholt.
+        """
+        steps = get_actions(config)
+        structured = any(isinstance(s, dict) and any(k in s for k in self.FLOW_KEYS) for s in steps)
+        if not structured and len(steps) < 4:
+            return []
+        paragraphs = self.narrate(config, kind)
+        skip = 0
+        if kind == "automation":
+            skip = (1 if get_triggers(config) else 0) + (1 if get_conditions(config) else 0)
+        return paragraphs[skip:]
+
     def narrate(self, config: dict[str, Any], kind: str) -> list[str]:
         """Absätze: Start, Einschränkungen, Ablauf."""
         t, ex = self.t, self.ex
