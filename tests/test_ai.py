@@ -86,11 +86,11 @@ def test_ai_section_is_clearly_labelled_and_optional():
     pages = {p.path: p.text for p in renderer.render()}
     text = pages["automations/1650000000000.md"]
     assert "## KI-Erklärung" in text
-    assert "_🤖 KI-generiert (claude-haiku-5-5, 2026-12-07). Kann Fehler enthalten." in text
+    assert "> 🤖 KI-generiert (claude-haiku-5-5, 2026-12-07). Kann Fehler enthalten." in text
     assert "**Idee:** Licht im Flur nachts." in text
     assert "## Überschrift" not in text  # KI darf keine eigenen Abschnitte anlegen
     # Der lokale Text bleibt vollständig erhalten
-    assert "## So läuft es ab" in text and "## Zweck" in text
+    assert "## Zweck" in text
     assert "KI-Erklärung" not in pages["automations/1650000000002.md"]
     assert {i.path for i in renderer.ai_inputs} >= {"automations/1650000000000.md", "scripts/bbq-alarm-quittieren.md"}
 
@@ -193,7 +193,7 @@ async def test_ai_failure_keeps_local_page(hass: HomeAssistant, tmp_path: Path, 
     await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
     await _settle(hass)
     page = (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
-    assert "## So läuft es ab" in page and "KI-Erklärung" not in page
+    assert "## Was passiert dann?" in page and "KI-Erklärung" not in page
     calls = aioclient_mock.call_count
     # Fehlschläge werden nicht sofort wiederholt (keine Endlosschleife)
     await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)

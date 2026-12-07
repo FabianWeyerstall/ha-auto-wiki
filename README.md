@@ -20,7 +20,7 @@ _English: Auto Wiki turns your Home Assistant setup into a self-updating Markdow
 | **Dashboards** | Tabs, Sections und Karten (auch verschachtelt und Custom Cards), Tippen/Halten-Aktionen, Sichtbarkeitsregeln und bedingte Karten, plus alle zugehörigen Automationen und Skripte |
 | **Projekte (Labels)** | Eine Seite pro HA-Label, z. B. „BBQ“: alles, was das Label trägt, plus Automationen, die mit diesen Entitäten arbeiten |
 | **Bereiche / Integrationen** | Geräte, Entitäten und betroffene Automationen pro Raum bzw. Integration |
-| **Seitenleiste** | Panel „Wiki“ (nur Admins) mit Volltextsuche und Filter nach Seitentyp, Button „Neu erzeugen“ |
+| **Seitenleiste** | Panel „Wiki“ (nur Admins) im Look & Feel von Home Assistant (Theme-Farben, Hell/Dunkel, mdi-Icons, Karten, Hinweisboxen, mobil mit Zurück-Pfeil): Volltextsuche, Filter-Chips nach Seitentyp, Brotkrumen, Knopf „In Home Assistant öffnen“ zur passenden Einstellungsseite, „Neu erzeugen“ |
 
 ### Wie Dashboards und Automationen zusammengeführt werden
 

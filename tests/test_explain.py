@@ -94,10 +94,10 @@ def test_summary_sentence():
     flur = other_automations()[0]
     summary = ex().summary(flur.config)
     assert summary == (
-        "Wenn **Bewegung Flur** zu „an“ wechselt, sofern Sonnenstand: nach Sonnenuntergang und vor Sonnenaufgang, "
-        "dann: schalte **Flur Licht** ein (Helligkeit 30 %), warte 2 Minuten und schalte **Flur Licht** aus."
+        "Wenn **Bewegung Flur** zu „an“ wechselt, dann: schalte **Flur Licht** ein (Helligkeit 30 %) und warte 2 Minuten …"
     )
-    assert ex("en").summary(flur.config).startswith("When **Bewegung Flur** changes to “on”, provided that")
+    assert "provided that" not in ex("en").summary(flur.config)  # Bedingungen stehen unter „Wann läuft sie?“
+    assert ex("en").summary(flur.config).startswith("When **Bewegung Flur** changes to “on”, then:")
 
 
 def test_script_sequence_summary_has_no_trigger_part():

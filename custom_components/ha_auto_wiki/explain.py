@@ -678,10 +678,9 @@ class Explainer:
         return out
 
     def summary(self, config: dict[str, Any]) -> str:
-        """Ein kompakter Satz: Wenn … (und …), dann …."""
+        """Ein knapper Satz: Wenn …, dann … (Bedingungen stehen unter „Wann läuft sie?“)."""
         strip = lambda x: re.sub(r" \[(?:Kennung|id): [^\]]+\]", "", x)  # noqa: E731
         trig = [strip(self.trigger(x)) for x in get_triggers(config)]
-        conds = [self.condition(x) for x in get_conditions(config)]
         self._compact = True
         try:
             acts = self.summary_actions(get_actions(config))
@@ -690,16 +689,14 @@ class Explainer:
         lang_de = self.t.language == "de"
         parts = []
         if trig:
-            trig_text = self.join(trig[:3], "or") + (" …" if len(trig) > 3 else "")
+            trig_text = self.join(trig[:2], "or") + (" …" if len(trig) > 2 else "")
             parts.append(trig_text[0].upper() + trig_text[1:])
-        if conds:
-            cond_text = self.join(conds[:2], "and") + (" …" if len(conds) > 2 else "")
-            parts.append(("sofern " if lang_de else "provided that ") + cond_text)
         if acts:
-            act_text = self.join([a.rstrip(":") for a in acts[:3]], "and") + (" …" if len(acts) > 3 else "")
+            act_text = self.join([a.rstrip(":") for a in acts[:2]], "and") + (" …" if len(acts) > 2 else "")
             prefix = "dann: " if lang_de else "then: "
             parts.append(prefix + act_text if trig else act_text[0].upper() + act_text[1:])
-        return (", ".join(parts) + ".") if parts else ""
+        text = ", ".join(parts)
+        return (text if text.endswith("…") else text + ".") if parts else ""
 
 
 def _unparen(text: str) -> str:

@@ -71,6 +71,7 @@ class Page:
     kind: str
     text: str
     tags: dict[str, list[str]] = field(default_factory=dict)
+    link: str | None = None  # Adresse der passenden Seite in Home Assistant (Pfad)
 
 
 @dataclass
@@ -95,7 +96,7 @@ class Analyzed:
         item = self.item
         self.patterns = g(errors, "patterns", renderer.find_patterns, self) or []
         self.purpose = g(errors, "purpose", renderer.derive_purpose, item, self.affected) or []
-        self.narrative = g(errors, "narrative", renderer.narrator(item.kind).narrate, item.config, item.kind) or []
+        self.narrative = g(errors, "narrative", renderer.narrator(item.kind).flow, item.config, item.kind) or []
         cfg = item.config
         trig_cond = {"t": get_triggers(cfg), "c": get_conditions(cfg)} if item.kind == "automation" else {"c": get_conditions(cfg)}
         self.watches = renderer.all_entities(list(trig_cond.values()))
@@ -144,11 +145,11 @@ class MarkdownRenderer:
             "",
         ]
 
-    def add(self, path: str, title: str, kind: str, body: list[str], **tags: list[str]) -> None:
+    def add(self, path: str, title: str, kind: str, body: list[str], link: str | None = None, **tags: list[str]) -> None:
         head = [f"# {title}", ""]
         if path != "index.md":
             head.insert(0, self.link(path, "index.md", self.t("back_home")) + "\n")
-        self.pages.append(Page(path, title, kind, "\n".join(head + body + self.footer()), tags))
+        self.pages.append(Page(path, title, kind, "\n".join(head + body + self.footer()), tags, link))
 
     def entity_table(self, entity_ids: list[str] | set[str]) -> list[str]:
         if not entity_ids:
@@ -386,7 +387,7 @@ class MarkdownRenderer:
             del self.pages[before:]
             if not path:
                 return
-            body = [self.t("render_error", part="page", error=md_escape(f"{type(err).__name__}: {err}").replace("`", "'")[:200]), ""]
+            body = ["> [!WARNING]", "> " + self.t("render_error", part="page", error=md_escape(f"{type(err).__name__}: {err}").replace("`", "'")[:200]), ""]
             if config is not None:
                 body += ["```yaml", dump_yaml(config).rstrip(), "```"]
             self.add(path, title or path, "automation" if path.startswith("automations/") else "script" if path.startswith("scripts/") else "dashboard", body)
@@ -406,7 +407,7 @@ class MarkdownRenderer:
             body += [f"**{t('labels')}:** " + ", ".join(links), ""]
 
         if a.errors:
-            body += [t("render_error", part=", ".join(e.split(":")[0] for e in a.errors), error=md_escape(a.errors[0]).replace("`", "'")[:200]), ""]
+            body += ["> [!WARNING]", "> " + t("render_error", part=", ".join(e.split(":")[0] for e in a.errors), error=md_escape(a.errors[0]).replace("`", "'")[:200]), ""]
         body += [f"## {t('purpose')}", ""]
         desc = (cfg.get("description") or "").strip()
         if desc:
@@ -482,7 +483,12 @@ class MarkdownRenderer:
         body += self.entity_table(a.entities)
         body += ["", "<details><summary>YAML</summary>", "", "```yaml", dump_yaml(cfg).rstrip(), "```", "", "</details>"]
         areas = sorted({self.s.info(e).area for e in a.entities if self.s.info(e).area} | ({item.area} if item.area else set()))
-        self.add(p, a.title, item.kind, body, labels=item.labels, areas=areas,
+        ha_link = None
+        if item.kind == "automation":
+            ha_link = f"/config/automation/edit/{item.key}" if item.config.get("id") else "/config/automation/dashboard"
+        elif item.kind == "script":
+            ha_link = f"/config/script/edit/{item.key}"
+        self.add(p, a.title, item.kind, body, link=ha_link, labels=item.labels, areas=areas,
                  dashboards=[d.title for d in dashboards])
 
     def ai_section(self, a: Analyzed, path: str) -> list[str]:
@@ -502,7 +508,7 @@ class MarkdownRenderer:
         text, model, stamp = found
         clean = "\n".join(line.lstrip("#").strip() if line.lstrip().startswith("#") else line for line in str(text).splitlines())
         clean = clean.replace("```", "")
-        return [f"## {self.t('ai_heading')}", "", f"_{self.t('ai_label', model=model, ts=stamp)}_", "", clean.strip(), ""]
+        return [f"## {self.t('ai_heading')}", "", "> [!NOTE]", f"> {self.t('ai_label', model=model, ts=stamp)}", "", clean.strip(), ""]
 
     def names(self, entity_ids: Any, limit: int = 8) -> str:
         names = sorted({self.s.name(e) for e in entity_ids}, key=natural)
@@ -584,7 +590,7 @@ class MarkdownRenderer:
             body.append("")
         body += [f"## {t('technical')}", "", t("dashboard_url", url=d.url_path), ""]
         body += self.entity_table(d.entities)
-        self.add(p, d.title, "dashboard", body)
+        self.add(p, d.title, "dashboard", body, link="/" + d.url_path.strip("/") if d.url_path else None)
 
     SENSOR_DOMAINS = ("sensor", "binary_sensor", "weather", "person")
     ACTUATOR_DOMAINS = ("light", "switch", "cover", "climate", "fan", "lock", "media_player", "vacuum", "siren", "valve", "water_heater", "humidifier", "button")
@@ -695,7 +701,7 @@ class MarkdownRenderer:
                 body += ["", f"## {heading}", ""]
                 body += [f"- {self.link(p, a.path, a.title)}" for a in sorted(group, key=lambda x: x.title.lower())] or [t("none")]
             body += ["", f"## {t('entities')}", ""] + self.entity_table(ents)
-            self.add(p, area, "area", body)
+            self.add(p, area, "area", body, link="/config/areas/dashboard")
         self.add("areas/index.md", t("areas"), "index", index or [t("none")])
 
     def render_integrations(self, items: list[Analyzed]) -> None:
@@ -722,7 +728,7 @@ class MarkdownRenderer:
             body += ["", f"## {t('related_automations')}", ""]
             body += [f"- {self.link(p, a.path, a.title)}" for a in related] or [t("none")]
             body += ["", f"## {t('entities')}", ""] + self.entity_table(ents)
-            self.add(p, title, "integration", body)
+            self.add(p, title, "integration", body, link=f"/config/integrations/integration/{domain}")
         self.add("integrations/index.md", t("integrations"), "index", index or [t("none")])
 
     def render_projects(self, items: list[Analyzed], dashboards: list[DashboardInfo], dash_matches: dict[str, list[Match]], by_key: dict[tuple[str, str], Analyzed]) -> None:
