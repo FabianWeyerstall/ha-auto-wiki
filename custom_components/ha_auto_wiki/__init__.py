@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import logging
 from dataclasses import asdict
 from pathlib import Path
@@ -267,13 +268,16 @@ async def _async_register_panel(hass: HomeAssistant, language: str) -> None:
             [StaticPathConfig(PANEL_STATIC_URL, str(Path(__file__).parent / "frontend"), False)]
         )
         hass.data[flag] = True
+    js = Path(__file__).parent / "frontend" / "ha-auto-wiki-panel.js"
+    # Inhalts-Hash statt fester Version: nach einem Update lädt der Browser das neue Panel-Skript ohne Cache-Leeren
+    digest = await hass.async_add_executor_job(lambda: hashlib.sha1(js.read_bytes()).hexdigest()[:10])
     await panel_custom.async_register_panel(
         hass,
         frontend_url_path=PANEL_URL_PATH,
         webcomponent_name=PANEL_COMPONENT,
         sidebar_title="Wiki",
         sidebar_icon=PANEL_ICON,
-        module_url=f"{PANEL_STATIC_URL}/ha-auto-wiki-panel.js?v={VERSION}",
+        module_url=f"{PANEL_STATIC_URL}/ha-auto-wiki-panel.js?v={VERSION}-{digest}",
         require_admin=True,
         config={"language": language},
     )
