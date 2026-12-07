@@ -577,6 +577,15 @@ def render_big_picture(renderer: Any, snapshot: Any, items: list[Any], dashboard
         body.append(f"- {link(p, f'integrations/{slugify(domain)}.md', title)} ({count} {t('ov_entities')})")
     if len(integ) > 12:
         body.append(f"- {t('ov_more', n=len(integ) - 12)}")
-    body += ["", t("ov_addons_note"), ""]
+    addons = sorted(
+        {d.name for d in s.devices.values() if "hassio" in d.integrations and (d.model or "").lower() in ("home assistant add-on", "add-on")},
+        key=str.casefold,
+    )
+    if addons:
+        body += ["", f"## {t('ov_addons')}", "", t("ov_addons_text", n=len(addons)), ""]
+        body += [f"- {md_escape(a)}" for a in addons]
+        facts.append(t("ov_addons") + ": " + ", ".join(addons[:12]))
+    else:
+        body += ["", t("ov_addons_note"), ""]
     facts.append(t("ov_facts_integrations") + ": " + ", ".join(s.integrations[d].title if d in s.integrations else d for d, _ in integ.most_common(8)))
     return body, "\n".join(facts)
