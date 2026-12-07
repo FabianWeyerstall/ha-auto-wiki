@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "ha_auto_wiki"
-VERSION = "0.4.0"  # muss mit manifest.json und CHANGELOG.md übereinstimmen (siehe tests/test_version.py)
+VERSION = "0.4.1"  # muss mit manifest.json und CHANGELOG.md übereinstimmen (siehe tests/test_version.py)
 
 CONF_OUTPUT_DIR = "output_dir"
 CONF_LANGUAGE = "language"

@@ -101,3 +101,22 @@ async def test_no_secret_in_any_custom_file_after_rebuild(hass: HomeAssistant, t
         if f.is_file():
             t = f.read_text(encoding="utf-8")
             assert "geheimer-hook-4711" not in t and "abcd1234efgh5678" not in t, f
+
+
+async def test_emergency_page_seeded_once_and_stays_deleted(hass: HomeAssistant, tmp_path: Path):
+    manager = await _rebuilt(hass, tmp_path)
+    page = tmp_path / "wiki" / "custom" / "wenn-etwas-nicht-geht.md"
+    assert page.is_file()
+    text = page.read_text(encoding="utf-8")
+    assert "Router und Internet" in text and "Wen anrufen" in text
+    await manager.async_delete_page(manager.custom["custom/wenn-etwas-nicht-geht.md"].path, source="user")
+    await manager.async_rebuild()
+    assert not page.exists()
+
+
+async def test_overview_has_label_tip():
+    from .test_overview import render
+
+    _, pages = render()
+    text = pages["overview/big-picture.md"].text
+    assert "/config/labels/dashboard" in text and "/config/areas/dashboard" in text

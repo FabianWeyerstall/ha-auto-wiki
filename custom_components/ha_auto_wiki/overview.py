@@ -523,6 +523,10 @@ def render_big_picture(renderer: Any, snapshot: Any, items: list[Any], dashboard
     body = [f"## {t('ov_vision_heading')}", "", t("ov_vision_placeholder"), ""]
     body += [f"## {t('ov_what_is')}", "", t("ov_what_is_text", **f), ""]
     body += ["{{AI}}"]  # Platzhalter für die optionale KI-Erklärung
+    body += [f"## {t('ov_tip_title')}", "", t("ov_tip_text"), "",
+             f"- [{t('ov_unl_labels_page')}](/config/labels/dashboard)",
+             f"- [{t('ov_tip_areas')}](/config/areas/dashboard)",
+             f"- {link(p, 'overview/topics.md', t('ov_tip_unlabeled'))}", ""]
 
     body += [f"## {t('ov_numbers')}", ""]
     for key in ("devices", "areas", "automations", "scripts", "dashboards", "integrations", "helpers"):

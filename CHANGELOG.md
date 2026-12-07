@@ -3,6 +3,16 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.4.1
+
+**Deutsch**
+- Neue eigene Seite „Wenn etwas nicht geht“ (einmalig angelegt, unter „Eigene Seiten“): leere Abschnitte für Router/Internet, Strom, Home Assistant neu starten, Licht von Hand bedienen und „Wen anrufen“. Du trägst alles selbst ein, nichts wird geraten. Wird sie gelöscht, kommt sie nicht wieder.
+- Überblick: kurze Anleitung „So bleibt das Wiki verständlich“ (Labels und Bereiche sauber pflegen) mit Links zur Label- und Bereichsverwaltung und zu „Ohne Label“.
+
+**English**
+- New custom page "When something stops working" (created once, under "Custom pages"): empty sections for router/internet, power, restarting Home Assistant, operating lights by hand and "Who to call". You fill everything in; nothing is guessed. If deleted it does not come back.
+- Overview: short guide "How to keep the wiki understandable" (keep labels and areas tidy) with links to label and area management and to "No label".
+
 ## 0.4.0
 
 **Deutsch**
