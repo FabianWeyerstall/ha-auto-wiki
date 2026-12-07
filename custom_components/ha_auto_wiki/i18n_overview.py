@@ -1,6 +1,17 @@
 """Texte für die Übersichtsseiten (Themen-Landkarte, Tagesablauf)."""
 
 DE = {
+    "cp_title": "Eigene Seiten",
+    "cp_index_intro": "Hier stehen Seiten, die du selbst (oder Claude für dich) angelegt hast: Wissen, das nirgends automatisch erfasst wird, Eigenheiten, Zugangswege, Anleitungen. Sie werden nie automatisch überschrieben oder gelöscht. Im Panel legst du neue Seiten mit „Neue Seite“ an; Verweise auf andere Wiki-Seiten schreibst du als [[Titel]] oder [[Titel|Beschriftung]].",
+    "cp_none": "Noch keine eigenen Seiten.",
+    "cp_uncategorized": "Ohne Kategorie",
+    "cp_by_user": "Eigene Seite",
+    "cp_by_claude": "✍️ Von Claude angelegt",
+    "cp_created": "angelegt {ts}",
+    "cp_updated": "zuletzt geändert {ts}",
+    "cp_topics": "Themen",
+    "ov_why_custom": "über das Label einer eigenen Seite",
+    "ov_custom_pages": "Eigene Seiten",
     "note_from_claude": "✍️ Notiz von Claude ({ts})",
     "ov_big_title": "Das große Ganze",
     "ov_entities": "Entitäten",
@@ -120,6 +131,17 @@ DE = {
 }
 
 EN = {
+    "cp_title": "Custom pages",
+    "cp_index_intro": "Pages you (or Claude for you) wrote yourself: knowledge that is not captured automatically, quirks, access routes, how-tos. They are never overwritten or deleted automatically. In the panel use “New page”; link to other wiki pages with [[Title]] or [[Title|label]].",
+    "cp_none": "No custom pages yet.",
+    "cp_uncategorized": "Uncategorized",
+    "cp_by_user": "Custom page",
+    "cp_by_claude": "✍️ Created by Claude",
+    "cp_created": "created {ts}",
+    "cp_updated": "last changed {ts}",
+    "cp_topics": "Topics",
+    "ov_why_custom": "via the label of a custom page",
+    "ov_custom_pages": "Custom pages",
     "note_from_claude": "✍️ Note from Claude ({ts})",
     "ov_big_title": "The big picture",
     "ov_entities": "entities",

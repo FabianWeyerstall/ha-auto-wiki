@@ -185,6 +185,64 @@
           "description": "Create the label if it does not exist."
         }
       }
+    },
+    "create_page": {
+      "name": "Create custom page",
+      "description": "Creates a custom wiki page under custom/. It is never overwritten by the generator and marked as created by Claude.",
+      "fields": {
+        "title": {
+          "name": "Title",
+          "description": "Page title."
+        },
+        "text": {
+          "name": "Text",
+          "description": "Markdown. Link with [[Title]] or [[automation.entity_id]]."
+        },
+        "category": {
+          "name": "Category",
+          "description": "Optional grouping."
+        },
+        "labels": {
+          "name": "Labels",
+          "description": "Optional topics (labels) the page belongs to."
+        }
+      }
+    },
+    "update_page": {
+      "name": "Change custom page",
+      "description": "Changes a custom page that Claude created earlier. Pages written by hand are protected.",
+      "fields": {
+        "path": {
+          "name": "Path",
+          "description": "Page path, e.g. custom/example.md."
+        },
+        "title": {
+          "name": "Title",
+          "description": "New title."
+        },
+        "text": {
+          "name": "Text",
+          "description": "New Markdown text."
+        },
+        "category": {
+          "name": "Category",
+          "description": "New category."
+        },
+        "labels": {
+          "name": "Labels",
+          "description": "New labels."
+        }
+      }
+    },
+    "delete_page": {
+      "name": "Delete custom page",
+      "description": "Deletes a custom page that Claude created earlier. Pages written by hand cannot be deleted this way.",
+      "fields": {
+        "path": {
+          "name": "Path",
+          "description": "Page path."
+        }
+      }
     }
   }
 }

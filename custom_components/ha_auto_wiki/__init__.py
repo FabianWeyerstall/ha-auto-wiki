@@ -45,6 +45,7 @@ from .const import (
 )
 from .i18n import TEXTS, Translator
 from .renderer_markdown import MarkdownRenderer, Page
+from .custom_pages import CustomPage, CustomPageError, clean_fields, delete_custom_page, load_custom_pages, unique_path, write_custom_page
 from .storage import NoteError, Redactor, load_secret_values, save_note_file, write_pages
 
 _LOGGER = logging.getLogger(__name__)
@@ -82,6 +83,7 @@ class WikiManager:
         self.ai_index: dict[str, tuple[Any, str]] = {}  # Seitenpfad -> (AiInput, Hash)
         self._secrets: set[str] = set()
         self.pages: list[Page] = []
+        self.custom: dict[str, CustomPage] = {}
         self.graph: dict[str, Any] = {"nodes": [], "edges": []}
         self.unlabeled: list[dict[str, Any]] = []
         self.generated_at: str | None = None
@@ -117,7 +119,13 @@ class WikiManager:
                 await self.ai_cache.async_save()
         # Rendern ist reines Python auf Kopien der Daten: im Executor, damit
         # auch 400+ Automationen den Event-Loop nicht blockieren.
-        pages, ai_inputs, graph, unlabeled = await hass.async_add_executor_job(_render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None)
+        custom = await hass.async_add_executor_job(load_custom_pages, str(self.output_dir))
+        self.custom = {c.path: c for c in custom}
+        pages, ai_inputs, graph, unlabeled = await hass.async_add_executor_job(
+            _render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None, custom
+        )
+        custom_pages = [p for p in pages if p.kind == "custom"]
+        pages = [p for p in pages if p.kind != "custom"]  # eigene Seiten schreibt der Generator nie
         placeholders = tuple(TEXTS[lang]["notes_placeholder"] for lang in TEXTS)
         result = await hass.async_add_executor_job(
             write_pages, str(self.output_dir), {p.path: p.text for p in pages}, placeholders,
@@ -126,7 +134,7 @@ class WikiManager:
         )
         for page in pages:
             page.text = result.pages.get(page.path, page.text)  # inkl. erhaltener Notizen
-        self.pages = pages
+        self.pages = pages + custom_pages
         self.graph = graph
         self.unlabeled = unlabeled
         self.generated_at = snapshot.generated_at
@@ -200,6 +208,64 @@ class WikiManager:
             found = label_reg.async_create(wanted)
         ent_reg.async_update_entity(entity_id, labels=set(entry.labels) | {found.label_id})
         return {"entity_id": entity_id, "label": found.name, "label_id": found.label_id}
+    async def _custom_op(self, func: Any, *args: Any) -> Any:
+        secrets = await self.hass.async_add_executor_job(load_secret_values, self.hass.config.config_dir)
+        redact = Redactor(secrets).redact
+        try:
+            return await self.hass.async_add_executor_job(func, redact, *args)
+        except CustomPageError as err:
+            raise HomeAssistantError(str(err)) from err
+
+    async def async_create_page(self, title: str, body: str, *, category: str = "", labels: list[str] | None = None, source: str = "user") -> str:
+        """Eigene Seite anlegen (``custom/<slug>.md``). Gibt den Seitenpfad zurück."""
+        base = str(self.output_dir)
+
+        def job(redact: Any) -> CustomPage:
+            t, b, c, lbl = clean_fields(title, body, category, labels or [], redact)
+            today = dt_util.now().strftime("%Y-%m-%d")
+            page = CustomPage(unique_path(base, t), t, b, c, lbl, "claude" if source == "claude" else "user", today, today)
+            write_custom_page(base, page, must_exist=False)
+            return page
+
+        async with self._lock:
+            page = await self._custom_op(job)
+        self.custom[page.path] = page
+        await self.async_rebuild()
+        return page.path
+
+    async def async_update_page(self, path: str, *, title: str | None = None, body: str | None = None, category: str | None = None,
+                                labels: list[str] | None = None, source: str = "user") -> None:
+        old = self.custom.get(path)
+        if old is None:
+            raise HomeAssistantError(f"Unknown custom page: {path}")
+        if source == "claude" and old.by != "claude":
+            raise HomeAssistantError("This page was written by hand; Claude may only change pages it created itself (use save_note to add a note instead).")
+        base = str(self.output_dir)
+
+        def job(redact: Any) -> CustomPage:
+            t, b, c, lbl = clean_fields(old.title if title is None else title, old.body if body is None else body,
+                                        old.category if category is None else category, old.labels if labels is None else labels, redact)
+            page = CustomPage(path, t, b, c, lbl, old.by, old.created, dt_util.now().strftime("%Y-%m-%d"))
+            write_custom_page(base, page, must_exist=True)
+            return page
+
+        async with self._lock:
+            page = await self._custom_op(job)
+        self.custom[path] = page
+        await self.async_rebuild()
+
+    async def async_delete_page(self, path: str, *, source: str = "user") -> None:
+        old = self.custom.get(path)
+        if old is None:
+            raise HomeAssistantError(f"Unknown custom page: {path}")
+        if source == "claude" and old.by != "claude":
+            raise HomeAssistantError("This page was written by hand; only its owner can delete it.")
+        base = str(self.output_dir)
+        async with self._lock:
+            await self._custom_op(lambda redact: delete_custom_page(base, path))
+        self.custom.pop(path, None)
+        self.pages = [p for p in self.pages if p.path != path]
+        await self.async_rebuild()
 
     async def async_save_note(self, path: str, text: str, *, section: str = "notes", mode: str = "replace", source: str = "user") -> str:
         """Notiz (oder „Idee und Vision“) einer Wiki-Seite speichern. Nur Seiten, die das Wiki selbst kennt."""
@@ -266,12 +332,14 @@ class WikiManager:
             self.schedule()  # Seiten mit den neuen KI-Texten neu schreiben (und ggf. nächste Runde)
 
 
-def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None) -> tuple[list[Page], list[Any], dict[str, Any], list[dict[str, Any]]]:
-    renderer = MarkdownRenderer(snapshot, ai_lookup if ai_lookup else None)
+def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None, custom: list[Any] | None = None) -> tuple[list[Page], list[Any], dict[str, Any], list[dict[str, Any]]]:
+    renderer = MarkdownRenderer(snapshot, ai_lookup if ai_lookup else None, custom)
     pages = renderer.render()
     redactor = Redactor(secrets)
     for page in pages:
         page.text = redactor.redact(page.text)
+        if page.meta:
+            page.meta = redactor.redact_obj(page.meta)
     graph = renderer.system_map.to_graph() if getattr(renderer, "system_map", None) else {"nodes": [], "edges": []}
     graph = redactor.redact_obj(graph)
     smap = getattr(renderer, "system_map", None)
@@ -305,6 +373,8 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register_command(hass, ws_get_data)
     websocket_api.async_register_command(hass, ws_save_note)
     websocket_api.async_register_command(hass, ws_set_label)
+    for handler in (ws_page_create, ws_page_update, ws_page_delete):
+        websocket_api.async_register_command(hass, handler)
     return True
 
 
@@ -413,6 +483,67 @@ async def ws_set_label(hass: HomeAssistant, connection: websocket_api.ActiveConn
         return
     connection.send_result(msg["id"], result)
 
+
+
+def _custom_ws(schema_extra: dict[Any, Any], name: str):
+    def decorator(func: Any):
+        func = websocket_api.async_response(func)
+        func = websocket_api.require_admin(func)
+        return websocket_api.websocket_command({vol.Required("type"): f"ha_auto_wiki/{name}", **schema_extra})(func)
+
+    return decorator
+
+
+_PAGE_FIELDS = {
+    vol.Optional("category"): vol.All(str, vol.Length(max=60)),
+    vol.Optional("labels"): vol.All([vol.All(str, vol.Length(max=40))], vol.Length(max=10)),
+}
+
+
+def _first_manager(hass: HomeAssistant) -> WikiManager | None:
+    managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]
+    return managers[0] if managers else None
+
+
+async def _run_page_op(hass: HomeAssistant, connection: Any, msg: dict[str, Any], op: Any) -> None:
+    manager = _first_manager(hass)
+    if manager is None:
+        connection.send_error(msg["id"], "not_loaded", "Auto Wiki is not set up")
+        return
+    try:
+        result = await op(manager)
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "save_failed", str(err))
+        return
+    connection.send_result(msg["id"], result)
+
+
+@_custom_ws({vol.Required("title"): vol.All(str, vol.Length(min=1, max=120)), vol.Required("text"): vol.All(str, vol.Length(max=50000)), **_PAGE_FIELDS}, "page_create")
+async def ws_page_create(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
+    async def op(m: WikiManager) -> dict[str, Any]:
+        path = await m.async_create_page(msg["title"], msg["text"], category=msg.get("category", ""), labels=msg.get("labels"))
+        return {"path": path}
+
+    await _run_page_op(hass, connection, msg, op)
+
+
+@_custom_ws({vol.Required("path"): str, vol.Optional("title"): vol.All(str, vol.Length(min=1, max=120)),
+             vol.Optional("text"): vol.All(str, vol.Length(max=50000)), **_PAGE_FIELDS}, "page_update")
+async def ws_page_update(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
+    async def op(m: WikiManager) -> dict[str, Any]:
+        await m.async_update_page(msg["path"], title=msg.get("title"), body=msg.get("text"), category=msg.get("category"), labels=msg.get("labels"))
+        return {"path": msg["path"]}
+
+    await _run_page_op(hass, connection, msg, op)
+
+
+@_custom_ws({vol.Required("path"): str}, "page_delete")
+async def ws_page_delete(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
+    async def op(m: WikiManager) -> dict[str, Any]:
+        await m.async_delete_page(msg["path"])
+        return {"path": msg["path"]}
+
+    await _run_page_op(hass, connection, msg, op)
 
 @websocket_api.websocket_command({vol.Required("type"): WS_TYPE_DATA})
 @websocket_api.require_admin

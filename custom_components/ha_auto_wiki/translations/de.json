@@ -185,6 +185,64 @@
           "description": "Legt das Label an, wenn es noch nicht existiert."
         }
       }
+    },
+    "create_page": {
+      "name": "Eigene Seite anlegen",
+      "description": "Legt eine eigene Wiki-Seite unter custom/ an. Sie wird nie vom Generator überschrieben und als von Claude angelegt gekennzeichnet.",
+      "fields": {
+        "title": {
+          "name": "Titel",
+          "description": "Seitentitel."
+        },
+        "text": {
+          "name": "Text",
+          "description": "Markdown. Verweise mit [[Titel]] oder [[automation.entity_id]]."
+        },
+        "category": {
+          "name": "Kategorie",
+          "description": "Optionale Gruppierung."
+        },
+        "labels": {
+          "name": "Labels",
+          "description": "Optionale Themen (Labels), zu denen die Seite gehört."
+        }
+      }
+    },
+    "update_page": {
+      "name": "Eigene Seite ändern",
+      "description": "Ändert eine eigene Seite, die Claude zuvor angelegt hat. Von Hand geschriebene Seiten sind geschützt.",
+      "fields": {
+        "path": {
+          "name": "Pfad",
+          "description": "Seitenpfad, z. B. custom/beispiel.md."
+        },
+        "title": {
+          "name": "Titel",
+          "description": "Neuer Titel."
+        },
+        "text": {
+          "name": "Text",
+          "description": "Neuer Markdown-Text."
+        },
+        "category": {
+          "name": "Kategorie",
+          "description": "Neue Kategorie."
+        },
+        "labels": {
+          "name": "Labels",
+          "description": "Neue Labels."
+        }
+      }
+    },
+    "delete_page": {
+      "name": "Eigene Seite löschen",
+      "description": "Löscht eine eigene Seite, die Claude zuvor angelegt hat. Von Hand geschriebene Seiten lassen sich so nicht löschen.",
+      "fields": {
+        "path": {
+          "name": "Pfad",
+          "description": "Seitenpfad."
+        }
+      }
     }
   }
 }

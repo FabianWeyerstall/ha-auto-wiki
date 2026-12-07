@@ -3,6 +3,20 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.3.0
+
+**Deutsch**
+- Eigene Wiki-Seiten: im Seitenbaum unter „Eigene Seiten“ mit „Neue Seite“, Markdown-Editor (Titel, Kategorie, Themen-Labels, Text), Bearbeiten und Löschen (mit Rückfrage). Gespeichert in `custom/`, vom Generator nie überschrieben oder gelöscht, mit Schwärzen vor dem Speichern. Verweise mit `[[Titel]]`, Labels ordnen die Seite der Themen-Landkarte und dem Diagramm zu, Suche und Filter „Eigene Seiten“.
+- Neue Dienste für Claude: `create_page`, `update_page`, `delete_page` (Claude ändert nur selbst angelegte Seiten, sie sind als „von Claude angelegt“ markiert).
+- Ansicht anpassen: Abschnitte lassen sich per Ziehen oder mit ‹ › umsortieren, ein-/ausblenden und die Einstellungen gelten je Seitentyp (Automationen, Skripte, Projekte …).
+- README: neuer Abschnitt „Mit Claude arbeiten“ mit Verbindung, allen Diensten mit Beispielen, Aufträgen zum Kopieren, Anweisungstext und Ordnerstruktur.
+
+**English**
+- Custom wiki pages: in the page tree under "Custom pages" with "New page", a Markdown editor (title, category, topic labels, text), edit and delete (with confirmation). Stored in `custom/`, never overwritten or deleted by the generator, redacted before saving. `[[Title]]` links, labels place the page in the topic map and diagram, search and the "Custom pages" filter.
+- New services for Claude: `create_page`, `update_page`, `delete_page` (Claude only changes pages it created itself; they are marked "created by Claude").
+- Customize view: sections can be reordered by dragging or with ‹ ›, shown or hidden, and settings apply per page type (automations, scripts, projects …).
+- README: new section "Working with Claude" with connection, all services with examples, prompts to copy, instruction text and folder structure.
+
 ## 0.2.6
 
 **Deutsch**

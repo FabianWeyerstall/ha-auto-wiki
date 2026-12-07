@@ -14,6 +14,7 @@ from .explain import Explainer, as_list, get_actions, get_conditions, get_trigge
 from .i18n import Translator
 from .model import ScriptLike, Snapshot
 from .narrative import Narrator
+from .custom_pages import resolve_links, slugify as cp_slugify
 from .overview import build_day, build_system_map, render_big_picture, render_day, render_topics
 from .patterns import detect as detect_patterns
 from .quirks import HELPER_DOMAINS, collect_entities, collect_refs, scan_quirks
@@ -73,7 +74,7 @@ class Page:
     text: str
     tags: dict[str, list[str]] = field(default_factory=dict)
     link: str | None = None  # Adresse der passenden Seite in Home Assistant (Pfad)
-    meta: dict[str, Any] = field(default_factory=dict)  # strukturierte Angaben für das Panel (Chips, Ablauf-Kacheln)
+    meta: dict[str, Any] = field(default_factory=dict)  # strukturierte Angaben für das Panel (Chips, Ablauf-Kacheln, Rohtext eigener Seiten)
 
 
 @dataclass
@@ -108,7 +109,7 @@ class Analyzed:
 
 
 class MarkdownRenderer:
-    def __init__(self, snapshot: Snapshot, ai_lookup: Any = None) -> None:
+    def __init__(self, snapshot: Snapshot, ai_lookup: Any = None, custom_pages: list[Any] | None = None) -> None:
         """``ai_lookup(AiInput) -> (text, model, ts) | None`` liefert zwischengespeicherte KI-Texte."""
         self.s = snapshot
         self._ai_lookup = ai_lookup
@@ -123,6 +124,7 @@ class MarkdownRenderer:
         )
         self.dash = DashboardAnalyzer(self.t, snapshot.name)
         self.pages: list[Page] = []
+        self.custom_pages = list(custom_pages or [])
         self._by_entity: dict[str, Analyzed] = {}
         self._dash_of_entity: dict[str, list[DashboardInfo]] = {}
         self._dash_labels: dict[str, list[str]] = {}
@@ -404,6 +406,7 @@ class MarkdownRenderer:
             lambda: self.render_projects(autos + scripts, dashboards, dash_matches, by_key),
             lambda: self.render_glossary(),
             lambda: self.render_unassigned(autos + scripts, dashboards),
+            lambda: self.render_custom(),
             lambda: self.render_overview(autos + scripts, dashboards, dash_matches),
             lambda: self.render_home(autos, scripts, dashboards),
         ):
@@ -814,10 +817,54 @@ class MarkdownRenderer:
             self.add(p, label, "project", body)
         self.add("projects/index.md", t("projects"), "index", index or [t("none")])
 
+    def render_custom(self) -> None:
+        """Eigene Seiten (vom Nutzer oder Claude) und ihre Übersicht. Die Dateien selbst schreibt der Generator nie."""
+        t = self.t
+        resolver: dict[str, str] = {}
+        titles = {p.path: p.title for p in self.pages}
+        for page in self.pages:
+            resolver.setdefault(page.path.rsplit("/", 1)[-1].removesuffix(".md").lower(), page.path)
+            resolver.setdefault(cp_slugify(page.title), page.path)
+            resolver.setdefault(page.title.lower(), page.path)
+        for entity_id, a in self._by_entity.items():
+            resolver[entity_id.lower()] = a.path
+            if a.item.key:
+                resolver.setdefault(str(a.item.key).lower(), a.path)
+        for cp in self.custom_pages:
+            resolver[cp.title.lower()] = cp.path
+            resolver[cp_slugify(cp.title)] = cp.path
+            titles[cp.path] = cp.title
+        for cp in self.custom_pages:
+            head = [self.link(cp.path, "index.md", t("back_home")), "", f"# {cp.title}", ""]
+            bits = [t("cp_by_claude" if cp.by == "claude" else "cp_by_user")]
+            if cp.category:
+                bits.append(cp.category)
+            if cp.created:
+                bits.append(t("cp_created", ts=cp.created))
+            if cp.updated and cp.updated != cp.created:
+                bits.append(t("cp_updated", ts=cp.updated))
+            head += [f"_{' · '.join(bits)}_", ""]
+            if cp.labels:
+                head += [f"**{t('cp_topics')}:** " + ", ".join(self.link(cp.path, f"overview/topics.md#{slugify(lbl)}", lbl) for lbl in cp.labels), ""]
+            head.append("")
+            body = resolve_links(cp.body, resolver, self.link, cp.path, titles)
+            meta = {"title": cp.title, "category": cp.category, "labels": cp.labels, "by": cp.by, "created": cp.created,
+                    "updated": cp.updated, "body": cp.body}
+            self.pages.append(Page(cp.path, cp.title, "custom", "\n".join(head) + body.rstrip() + "\n", {}, None, meta))
+        index = []
+        by_cat: dict[str, list[Any]] = defaultdict(list)
+        for cp in self.custom_pages:
+            by_cat[cp.category or t("cp_uncategorized")].append(cp)
+        for cat in sorted(by_cat, key=lambda c: (c == t("cp_uncategorized"), c.lower())):
+            index += [f"## {md_escape(cat)}", ""]
+            index += [f"- {self.link('custom/index.md', cp.path, cp.title)}" + (f" _({t('cp_by_claude')})_" if cp.by == "claude" else "")
+                      for cp in sorted(by_cat[cat], key=lambda c: c.title.lower())] + [""]
+        self.add("custom/index.md", t("cp_title"), "index", [t("cp_index_intro"), ""] + (index or [t("cp_none"), ""]))
+
     def render_overview(self, items: list[Analyzed], dashboards: list[DashboardInfo], dash_matches: dict[str, list[Match]]) -> None:
         t = self.t
         smap = build_system_map(self.s, items, dashboards, self._dash_labels, dash_matches,
-                                lambda a: service_domains(get_actions(a.item.config)), t)
+                                lambda a: service_domains(get_actions(a.item.config)), t, self.custom_pages)
         self.system_map = smap  # Grundlage für eine spätere grafische Karte (smap.to_graph())
         big, facts = render_big_picture(self, self.s, items, dashboards, smap, t, slugify, md_escape)
         ai = self.ai_block("overview/big-picture.md", t("ov_big_title"), "overview", facts)
@@ -840,6 +887,7 @@ class MarkdownRenderer:
             ("projects", len(self.s.labels)),
         ):
             body.append(f"- {self.link(p, f'{folder}/index.md', t(folder))}: {count}")
+        body.append(f"- {self.link(p, 'custom/index.md', t('cp_title'))}: {len(self.custom_pages)}")
         if any(pg.path == "overview/topics.md" for pg in self.pages):
             body.insert(body.index(f"## {t('overview')}"), f"## {t('overview_title')}")
             body.insert(body.index(f"## {t('overview')}"), "")
