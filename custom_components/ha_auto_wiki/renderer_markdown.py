@@ -73,6 +73,7 @@ class Page:
     text: str
     tags: dict[str, list[str]] = field(default_factory=dict)
     link: str | None = None  # Adresse der passenden Seite in Home Assistant (Pfad)
+    meta: dict[str, Any] = field(default_factory=dict)  # strukturierte Angaben für das Panel (Chips, Ablauf-Kacheln)
 
 
 @dataclass
@@ -146,11 +147,12 @@ class MarkdownRenderer:
             "",
         ]
 
-    def add(self, path: str, title: str, kind: str, body: list[str], link: str | None = None, **tags: list[str]) -> None:
+    def add(self, path: str, title: str, kind: str, body: list[str], link: str | None = None,
+            meta: dict[str, Any] | None = None, **tags: list[str]) -> None:
         head = [f"# {title}", ""]
         if path != "index.md":
             head.insert(0, self.link(path, "index.md", self.t("back_home")) + "\n")
-        self.pages.append(Page(path, title, kind, "\n".join(head + body + self.footer()), tags, link))
+        self.pages.append(Page(path, title, kind, "\n".join(head + body + self.footer()), tags, link, meta or {}))
 
     def entity_table(self, entity_ids: list[str] | set[str]) -> list[str]:
         if not entity_ids:
@@ -169,9 +171,29 @@ class MarkdownRenderer:
                 info = self.s.info(eid)
                 rows.append(f"| {md_escape(info.name)} | `{eid}` | {md_escape(info.area or '—')} | {md_escape(info.integration or '—')} |")
         if unknown:
-            rows += ["", f"<details><summary>{t('unassigned', n=len(unknown))}</summary>", "", t("unassigned_text"), ""]
-            rows += [f"- `{e}`" for e in unknown] + ["", "</details>"]
+            rows += ["", f"_{t('unassigned_short', n=len(unknown))}_"]
         return rows
+
+    def render_unassigned(self, items: list[Analyzed], dashboards: list[DashboardInfo]) -> None:
+        """Eine Seite für alle IDs, die Home Assistant nicht kennt (statt Rohlisten auf jeder Seite)."""
+        t = self.t
+        p = "technical/unassigned.md"
+        users: dict[str, list[tuple[str, str]]] = defaultdict(list)
+        for a in items:
+            for eid in a.entities:
+                if eid not in self.s.entities:
+                    users[eid].append((a.path, a.title))
+        for d in dashboards:
+            for eid in d.entities:
+                if eid not in self.s.entities:
+                    users[eid].append((f"dashboards/{slugify(d.url_path)}.md", d.title))
+        body = [t("unassigned_text"), ""]
+        for eid in sorted(users):
+            refs = ", ".join(self.link(p, path, title) for path, title in sorted(set(users[eid]), key=lambda x: x[1].lower()))
+            body.append(f"- `{eid}` – {t('used_in')}: {refs}")
+        if not users:
+            body.append(t("none"))
+        self.add(p, t("unassigned_title"), "index", body)
 
     @staticmethod
     def bullet_lines(lines: list[tuple[int, str]]) -> list[str]:
@@ -381,6 +403,7 @@ class MarkdownRenderer:
             lambda: self.render_integrations(autos + scripts),
             lambda: self.render_projects(autos + scripts, dashboards, dash_matches, by_key),
             lambda: self.render_glossary(),
+            lambda: self.render_unassigned(autos + scripts, dashboards),
             lambda: self.render_overview(autos + scripts, dashboards, dash_matches),
             lambda: self.render_home(autos, scripts, dashboards),
         ):
@@ -498,7 +521,17 @@ class MarkdownRenderer:
             ha_link = f"/config/automation/edit/{item.key}" if item.config.get("id") else "/config/automation/dashboard"
         elif item.kind == "script":
             ha_link = f"/config/script/edit/{item.key}"
-        self.add(p, a.title, item.kind, body, link=ha_link, labels=item.labels, areas=areas,
+        flow = {
+            "when": [self._each([], "trigger", self.ex.trigger, x) for x in get_triggers(cfg)][:6] if item.kind == "automation" else [],
+            "only_if": [self._each([], "condition", self.ex.condition, x) for x in get_conditions(cfg)][:6] if item.kind == "automation" else [],
+            "then": [text for depth, text in steps if depth == 0][:8],
+        }
+        meta = {
+            "state": item.state or "", "state_text": self.t.state(item.state) if item.state else "",
+            "last_triggered": item.last_triggered or "", "labels": list(item.labels),
+            "warnings": len(a.quirks), "flow": flow,
+        }
+        self.add(p, a.title, item.kind, body, link=ha_link, meta=meta, labels=item.labels, areas=areas,
                  dashboards=[d.title for d in dashboards])
 
     def ai_section(self, a: Analyzed, path: str) -> list[str]:

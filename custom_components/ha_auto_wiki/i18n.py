@@ -403,6 +403,9 @@ TEXTS: dict[str, dict[str, str]] = {
 _DE_NEW = {
     "unknown_entity": "eine unbekannte Entität",
     "unassigned": "Nicht zuordenbar ({n})",
+    "unassigned_short": "Nicht zuordenbare IDs: {n}, siehe Technik › Nicht zugeordnet.",
+    "unassigned_title": "Nicht zugeordnet",
+    "used_in": "verwendet in",
     "unassigned_text": "Diese IDs gibt es in Home Assistant nicht (mehr) – vermutlich gelöscht, umbenannt oder noch nicht geladen. Sie haben kein Gerät, keinen Raum und kein Thema.",
     "unknown_device": "ein unbekanntes Gerät",
     "area_word": "Bereich {name}",
@@ -501,6 +504,9 @@ _DE_NEW = {
 _EN_NEW = {
     "unknown_entity": "an unknown entity",
     "unassigned": "Unassigned ({n})",
+    "unassigned_short": "Unassigned IDs: {n}, see Technical › Unassigned.",
+    "unassigned_title": "Unassigned",
+    "used_in": "used in",
     "unassigned_text": "These IDs do not exist in Home Assistant (any more) – probably deleted, renamed or not loaded yet. They have no device, area or topic.",
     "unknown_device": "an unknown device",
     "area_word": "area {name}",
