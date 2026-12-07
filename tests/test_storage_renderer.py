@@ -372,3 +372,16 @@ def test_system_story_for_project_and_dashboard():
 def test_message_templates_are_humanised():
     text = pages()["automations/bbq-ziel-erreicht-1.md"].text
     assert "Fühler 1 hat [Grill Fühler 1] °C erreicht!" in text.split("## Technische Details")[0]
+
+
+def test_unknown_entity_ids_are_collapsed_not_listed_as_rows():
+    from custom_components.ha_auto_wiki.renderer_markdown import MarkdownRenderer
+
+    from .mock_data import snapshot
+
+    renderer = MarkdownRenderer(snapshot())
+    known = next(iter(renderer.s.entities))
+    lines = renderer.entity_table({known, "sensor.gibt_es_nicht"})
+    text = "\n".join(lines)
+    assert "<details><summary>Nicht zuordenbar (1)</summary>" in text or "Unassigned (1)" in text
+    assert not any(line.startswith("|") and "gibt_es_nicht" in line for line in lines)

@@ -156,13 +156,21 @@ class MarkdownRenderer:
         if not entity_ids:
             return [self.t("none")]
         t = self.t
-        rows = [
-            f"| {t('table_name')} | {t('table_entity')} | {t('table_area')} | {t('table_integration')} |",
-            "|---|---|---|---|",
-        ]
-        for eid in sorted(entity_ids, key=lambda e: natural(self.s.info(e).name)):
-            info = self.s.info(eid)
-            rows.append(f"| {md_escape(info.name)} | `{eid}` | {md_escape(info.area or '—')} | {md_escape(info.integration or '—')} |")
+        # IDs, die HA nicht kennt, nicht als Rohzeilen zeigen, sondern eingeklappt am Ende.
+        known = [e for e in entity_ids if e in self.s.entities]
+        unknown = sorted(e for e in entity_ids if e not in self.s.entities)
+        rows: list[str] = []
+        if known:
+            rows = [
+                f"| {t('table_name')} | {t('table_entity')} | {t('table_area')} | {t('table_integration')} |",
+                "|---|---|---|---|",
+            ]
+            for eid in sorted(known, key=lambda e: natural(self.s.info(e).name)):
+                info = self.s.info(eid)
+                rows.append(f"| {md_escape(info.name)} | `{eid}` | {md_escape(info.area or '—')} | {md_escape(info.integration or '—')} |")
+        if unknown:
+            rows += ["", f"<details><summary>{t('unassigned', n=len(unknown))}</summary>", "", t("unassigned_text"), ""]
+            rows += [f"- `{e}`" for e in unknown] + ["", "</details>"]
         return rows
 
     @staticmethod

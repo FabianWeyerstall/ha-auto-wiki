@@ -3,6 +3,16 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.2.4
+
+**Deutsch**
+- Handy im Hochformat: Das Suchfeld bleibt oben immer sichtbar, auch beim Lesen einer Seite. Beim Tippen erscheint die Trefferliste.
+- Entitäten-IDs, die Home Assistant nicht kennt (gelöscht, umbenannt), stehen nicht mehr als Rohzeilen in den Tabellen, sondern eingeklappt unter „Nicht zuordenbar“ mit Erklärung.
+
+**English**
+- Phone in portrait: the search field stays visible at the top, also while reading a page. Typing shows the result list.
+- Entity IDs that Home Assistant does not know (deleted, renamed) no longer appear as raw table rows but collapsed under "Unassigned" with an explanation.
+
 ## 0.2.3
 
 **Deutsch**
