@@ -83,6 +83,70 @@ def merge_vision(new_text: str, old_text: str | None, placeholders: tuple[str, .
     return new_text[:new[1]] + body.rstrip("\n") + "\n\n" + new_text[new[2]:]
 
 
+def set_section(text: str, section: str, body: str, placeholder: str) -> str | None:
+    """Ersetzt den Inhalt von „Notizen“ (bis Dateiende) oder „Idee und Vision“; leerer Text stellt den Platzhalter wieder her."""
+    body = body.strip() or placeholder
+    if section == "notes":
+        start = _notes_start(text)
+        if start is None:
+            return text.rstrip("\n") + f"\n\n## {NOTES_HEADINGS[0]}\n\n{body}\n"
+        heading_line = text[start:].split("\n", 1)[0]
+        return text[:start] + heading_line + "\n\n" + body + "\n"
+    span = _vision_span(text)
+    if span is None:
+        return None
+    return text[:span[1]].rstrip("\n") + "\n\n" + body + "\n\n" + text[span[2]:].lstrip("\n")
+
+
+def current_section(text: str, section: str) -> str:
+    if section == "notes":
+        return (extract_notes_body(text) or "").strip()
+    span = _vision_span(text)
+    return text[span[1]:span[2]].strip() if span else ""
+
+
+class NoteError(Exception):
+    """Notiz konnte nicht gespeichert werden (unbekannte Seite, ungültiger Abschnitt, …)."""
+
+
+def save_note_file(base_dir: str, rel: str, section: str, text: str, mode: str, label: str,
+                   placeholder: str, secrets: set[str], max_chars: int = 20000) -> str:
+    """Schreibt eine Notiz in eine vom Wiki erzeugte Seite. Gibt den neuen Seitentext (ohne Marker) zurück.
+
+    ``mode``: ``replace`` (Bearbeiten im Panel) oder ``append`` (z. B. Claude, mit Kennzeichnung ``label``).
+    Der Text läuft durch denselben Schwärzer wie alle Seiten.
+    """
+    if section not in ("notes", "vision"):
+        raise NoteError("unknown section")
+    if len(text) > max_chars:
+        raise NoteError("text too long")
+    base = Path(base_dir).resolve()
+    target = (base / rel).resolve()
+    try:
+        target.relative_to(base)
+    except ValueError as err:
+        raise NoteError("path outside the wiki") from err
+    if target.suffix != ".md" or not target.is_file() or not _is_generated(target):
+        raise NoteError("unknown wiki page")
+    marker_and_text = target.read_text(encoding="utf-8")
+    page_text = marker_and_text.split("\n", 1)[1] if "\n" in marker_and_text else ""
+    clean = Redactor(secrets).redact(text).replace(GENERATED_MARKER, "")
+    if mode == "append":
+        existing = current_section(page_text, section)
+        if existing == placeholder:
+            existing = ""
+        block = f"_{label}_\n\n{clean.strip()}"
+        clean = (existing + "\n\n" + block) if existing else block
+    new_text = set_section(page_text, section, clean, placeholder)
+    if new_text is None:
+        raise NoteError("page has no such section")
+    final = f"{GENERATED_MARKER}\n{new_text}"
+    tmp = target.with_suffix(".md.tmp")
+    tmp.write_text(final, encoding="utf-8")
+    os.replace(tmp, target)
+    return new_text
+
+
 def has_real_vision(text: str, placeholders: tuple[str, ...]) -> bool:
     span = _vision_span(text)
     if span is None:

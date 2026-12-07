@@ -49,6 +49,15 @@ const UI = {
     no_graph: "Noch kein Diagramm. Es entsteht mit dem nächsten Erzeugen des Wikis.",
     hint: "Ziehen verschiebt, Mausrad zoomt, Klick auf einen Knoten zeigt seine Verbindungen.",
     all_pages: "Alle Seiten",
+    edit_notes: "Notizen bearbeiten",
+    edit_vision: "Idee und Vision bearbeiten",
+    save: "Speichern",
+    saving: "Wird gespeichert …",
+    cancel: "Abbrechen",
+    save_failed: "Speichern fehlgeschlagen",
+    editor_hint: "Markdown ist möglich. Geheimnisse (Passwörter, Tokens) werden beim Speichern automatisch geschwärzt. Der Text bleibt beim Neu-Erzeugen des Wikis erhalten.",
+    heading_notes: "Notizen",
+    heading_vision: "Idee und Vision",
   },
   en: {
     title: "Wiki",
@@ -95,6 +104,15 @@ const UI = {
     no_graph: "No diagram yet. It appears with the next wiki rebuild.",
     hint: "Drag to move, mouse wheel to zoom, click a node to see its connections.",
     all_pages: "All pages",
+    edit_notes: "Edit notes",
+    edit_vision: "Edit idea and vision",
+    save: "Save",
+    saving: "Saving …",
+    cancel: "Cancel",
+    save_failed: "Saving failed",
+    editor_hint: "Markdown is supported. Secrets (passwords, tokens) are redacted automatically when saving. The text is kept when the wiki is regenerated.",
+    heading_notes: "Notes",
+    heading_vision: "Idea and vision",
   },
 };
 
@@ -282,6 +300,30 @@ function searchPages(pages, query, kind) {
   return scored.map((s) => s[1]);
 }
 
+
+// ---------------------------------------------------------------- Notizen bearbeiten
+const SECTION_HEADINGS = { notes: ["Notizen", "Notes"], vision: ["Idee und Vision", "Idea and vision"] };
+
+// Inhalt eines vom Besitzer pflegbaren Abschnitts: „Notizen“ bis zum Ende, „Idee und Vision“ bis zur nächsten Überschrift.
+function sectionBody(text, section) {
+  for (const heading of SECTION_HEADINGS[section] || []) {
+    const m = new RegExp(`^## ${heading}[ \\t]*$`, "m").exec(text);
+    if (!m) continue;
+    const rest = text.slice(m.index + m[0].length);
+    if (section === "notes") return rest.trim();
+    const next = /^## /m.exec(rest);
+    return (next ? rest.slice(0, next.index) : rest).trim();
+  }
+  return null;
+}
+
+// Platzhalter („Hier eigene Notizen …“) soll im Editor nicht als Text erscheinen.
+function editableText(text, section, placeholders) {
+  const body = sectionBody(text, section);
+  if (body === null) return null;
+  const list = (placeholders && placeholders[section]) || [];
+  return list.some((p) => p.trim() === body) ? "" : body;
+}
 
 // ---------------------------------------------------------------- Diagramm
 const NODE_KINDS = ["topic", "automation", "script", "dashboard", "device", "helper", "area"];
@@ -554,6 +596,14 @@ const STYLE = `
   .dinfo ul { margin:6px 0 8px; padding-left:18px; max-height:140px; overflow:auto; font-size:13px; }
   :host([narrow]) .dinfo ul { max-height:70px; }
   :host([narrow]) .dinfo { padding:8px 12px; }
+  .editor h2 { margin-top:8px; border:none; }
+  .editor .hint { font-size:13px; color:var(--secondary-text-color); margin:0 0 12px; }
+  .editor ha-textarea, textarea.note { width:100%; display:block; }
+  textarea.note { min-height:260px; padding:12px; font:inherit; font-family:var(--ha-font-family-code, monospace); line-height:1.5;
+                  background:var(--input-fill-color, var(--secondary-background-color)); color:var(--primary-text-color);
+                  border:1px solid var(--divider-color); border-radius:var(--ha-border-radius-sm, 4px); resize:vertical; }
+  textarea.note:focus { outline:2px solid var(--primary-color); }
+  .btn.primary { background:var(--primary-color); color:var(--text-primary-color, #fff); border-color:var(--primary-color); }
   .dhint { font-size:12px; color:var(--secondary-text-color); padding:0 12px 8px; }
   .gk .chip[aria-pressed="true"] { background:var(--secondary-background-color); color:var(--primary-text-color); border-color:var(--primary-color); }
   .legend-dot { width:10px; height:10px; display:inline-block; border-radius:50%; }
@@ -705,7 +755,7 @@ class HaAutoWikiPanel extends Base {
       <div class="pane" id="pane-map" hidden>
         <div class="mapview"><div class="inner">
           <div class="seg chips" id="seg"></div>
-          <ha-card class="pagecard"><article id="map-article"></article></ha-card>
+          <ha-card class="pagecard"><div class="actions" id="map-actions"></div><article id="map-article"></article></ha-card>
         </div></div>
       </div>
       <div class="pane" id="pane-diagram" hidden>
@@ -756,10 +806,20 @@ class HaAutoWikiPanel extends Base {
       const a = e.target.closest("a[data-path]");
       if (a) this._open(a.dataset.path);
     });
-    on("#actions", "click", (e) => {
-      const b = e.target.closest("[data-ha]");
-      if (b) this._navigateHA(b.dataset.ha);
-    });
+    for (const sel of ["#actions", "#map-actions"]) {
+      on(sel, "click", (e) => {
+        const b = e.target.closest("[data-ha]");
+        if (b) this._navigateHA(b.dataset.ha);
+        const edit = e.target.closest("[data-edit]");
+        if (edit) this._startEdit(edit.dataset.path, edit.dataset.edit);
+      });
+    }
+    for (const sel of ["#page", "#map-article"]) {
+      on(sel, "click", (e) => {
+        if (e.target.closest("[data-save]")) this._saveEdit();
+        if (e.target.closest("[data-cancel]")) this._cancelEdit();
+      });
+    }
     on("#tabs", "click", (e) => {
       const b = e.target.closest("[data-tab]");
       if (b) this._setTab(b.dataset.tab);
@@ -767,6 +827,7 @@ class HaAutoWikiPanel extends Base {
     on("#seg", "click", (e) => {
       const b = e.target.closest("[data-page]");
       if (b) {
+        if (this._edit && this._edit.path !== b.dataset.page) this._edit = null;
         this._mapPage = b.dataset.page;
         this._renderMap();
       }
@@ -831,6 +892,7 @@ class HaAutoWikiPanel extends Base {
       return;
     }
     if (!this._byPath.has(path)) return;
+    if (this._edit && this._edit.path !== path) this._edit = null;
     this._current = path;
     this._view = "page";
     if (this._tab !== "overview") this._setTab("overview");
@@ -863,7 +925,87 @@ class HaAutoWikiPanel extends Base {
 
   // ------------------------------------------------------------ Übersicht
   _articleHtml(page) {
+    if (page && this._edit && this._edit.path === page.path) return this._editorHtml(page);
     return page ? renderMarkdown(page.text.replace(/^\[←[^\n]*\n+/, "")) : `<p class="empty">${esc(this.t("empty"))}</p>`;
+  }
+
+  // ---- Notizen bearbeiten (nur Admins sehen das Panel; der Server prüft es zusätzlich)
+  _actionButtons(page) {
+    if (!page) return "";
+    const out = [];
+    if (page.link) out.push(`<button class="btn" data-ha="${esc(page.link)}">${this._icon("mdi:open-in-new")}${esc(this.t("open_ha"))}</button>`);
+    const ph = this._data?.placeholders;
+    for (const section of ["vision", "notes"]) {
+      if (editableText(page.text, section, ph) === null) continue;
+      out.push(`<button class="btn" data-edit="${section}" data-path="${esc(page.path)}">${this._icon("mdi:pencil")}${esc(this.t("edit_" + section))}</button>`);
+    }
+    return out.join("");
+  }
+
+  _editorHtml(page) {
+    const { section, text, error, busy } = this._edit;
+    const rich = typeof customElements !== "undefined" && customElements.get("ha-textarea");
+    const field = rich
+      ? `<ha-textarea id="note" rows="12" autogrow label="${esc(this.t("heading_" + section))}"></ha-textarea>`
+      : `<textarea id="note" class="note" rows="12" aria-label="${esc(this.t("heading_" + section))}"></textarea>`;
+    return `<div class="editor"><h2>${esc(this.t("heading_" + section))}</h2>
+      <p class="hint">${esc(this.t("editor_hint"))}</p>
+      ${error ? `<ha-alert alert-type="error" title="${esc(this.t("save_failed"))}">${esc(error)}</ha-alert>` : ""}
+      ${field}
+      <div class="actions"><button class="btn primary" data-save ${busy ? "disabled" : ""}>${esc(this.t(busy ? "saving" : "save"))}</button>
+      <button class="btn" data-cancel ${busy ? "disabled" : ""}>${esc(this.t("cancel"))}</button></div></div>`;
+  }
+
+  _fillEditor() {
+    const el = this.shadowRoot.querySelector("#note");
+    if (el && this._edit && !this._edit.filled) {
+      el.value = this._edit.text;
+      this._edit.filled = true;
+      el.focus?.();
+    }
+  }
+
+  _startEdit(path, section) {
+    const page = this._byPath.get(path);
+    if (!page) return;
+    const text = editableText(page.text, section, this._data?.placeholders);
+    if (text === null) return;
+    this._edit = { path, section, text, filled: false };
+    this._renderPage();
+    this._renderMap();
+    this._fillEditor();
+  }
+
+  _cancelEdit() {
+    this._edit = null;
+    this._renderPage();
+    this._renderMap();
+  }
+
+  async _saveEdit() {
+    const el = this.shadowRoot.querySelector("#note");
+    if (!this._edit || !el) return;
+    const { path, section } = this._edit;
+    this._edit.text = el.value;
+    this._edit.busy = true;
+    this._edit.error = null;
+    this._edit.filled = false;
+    this._renderPage();
+    this._renderMap();
+    this._fillEditor();
+    try {
+      const result = await this._hass.callWS({ type: "ha_auto_wiki/save_note", path, section, text: this._edit.text });
+      const page = this._byPath.get(path);
+      if (page) page.text = result.text;
+      this._edit = null;
+    } catch (err) {
+      this._edit.busy = false;
+      this._edit.error = String(err?.message || err?.code || err);
+      this._edit.filled = false;
+    }
+    this._renderPage();
+    this._renderMap();
+    this._fillEditor();
   }
 
   _renderChips() {
@@ -905,11 +1047,10 @@ class HaAutoWikiPanel extends Base {
     this.$("#crumbs").innerHTML =
       crumbs.map((c) => `<a data-path="${esc(c.path)}">${c.kind === "home" ? this._icon(ICONS.home) + esc(this.t("tab_overview")) : esc(c.title)}</a>`).join(" <span>›</span> ") +
       (allPages ? `<a data-path="index.md">${this._icon(ICONS.index)}${esc(this.t("all_pages"))}</a>` : "");
-    const actions = [];
-    if (page?.link) actions.push(`<button class="btn" data-ha="${esc(page.link)}">${this._icon("mdi:open-in-new")}${esc(this.t("open_ha"))}</button>`);
+    const buttons = this._actionButtons(page);
     const box = this.$("#actions");
-    box.innerHTML = actions.join("");
-    box.style.display = actions.length ? "flex" : "none";
+    box.innerHTML = this._edit && page && this._edit.path === page.path ? "" : buttons;
+    box.style.display = box.innerHTML ? "flex" : "none";
     const d = this._data || {};
     this.$("#banner").innerHTML = d.error ? `<ha-alert alert-type="error" title="${esc(this.t("error"))}">${esc(d.error)}</ha-alert>` : "";
     this.$("#meta").textContent = d.generated_at ? `${this.t("generated")}: ${d.generated_at}` : "";
@@ -921,7 +1062,11 @@ class HaAutoWikiPanel extends Base {
     this.$("#seg").innerHTML = options
       .map(([p, k]) => `<button class="chip" data-page="${p}" aria-pressed="${this._mapPage === p}">${esc(this.t(k))}</button>`)
       .join("");
-    this.$("#map-article").innerHTML = this._articleHtml(this._byPath.get(this._mapPage));
+    const mapPage = this._byPath.get(this._mapPage);
+    this.$("#map-article").innerHTML = this._articleHtml(mapPage);
+    const mbox = this.$("#map-actions");
+    mbox.innerHTML = this._edit && mapPage && this._edit.path === mapPage.path ? "" : this._actionButtons(mapPage);
+    mbox.style.display = mbox.innerHTML ? "flex" : "none";
   }
 
   // ------------------------------------------------------------ Diagramm
@@ -1170,5 +1315,5 @@ if (typeof customElements !== "undefined") {
   customElements.define("ha-auto-wiki-panel", HaAutoWikiPanel);
 }
 if (typeof module !== "undefined") {
-  module.exports = { renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
+  module.exports = { sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
 }

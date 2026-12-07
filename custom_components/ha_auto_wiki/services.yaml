@@ -41,3 +41,20 @@ save_explanation:
     model:
       selector:
         text:
+save_note:
+  fields:
+    path:
+      required: true
+      example: "overview/big-picture.md"
+      selector:
+        text:
+    text:
+      required: true
+      selector:
+        text:
+          multiline: true
+    section:
+      default: notes
+      selector:
+        select:
+          options: [notes, vision]

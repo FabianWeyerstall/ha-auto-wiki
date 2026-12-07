@@ -1,6 +1,7 @@
 """Texte für die Übersichtsseiten (Themen-Landkarte, Tagesablauf)."""
 
 DE = {
+    "note_from_claude": "✍️ Notiz von Claude ({ts})",
     "ov_big_title": "Das große Ganze",
     "ov_entities": "Entitäten",
     "ov_vision_heading": "Idee und Vision",
@@ -112,6 +113,7 @@ DE = {
 }
 
 EN = {
+    "note_from_claude": "✍️ Note from Claude ({ts})",
     "ov_big_title": "The big picture",
     "ov_entities": "entities",
     "ov_vision_heading": "Idea and vision",

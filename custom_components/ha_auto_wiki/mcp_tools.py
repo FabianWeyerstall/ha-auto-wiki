@@ -118,6 +118,26 @@ class SaveExplanationTool(llm.Tool):
         return {"saved": True, "path": args["path"]}
 
 
+class SaveNoteTool(llm.Tool):
+    name = "wiki_save_note"
+    description = (
+        "Append a note to the Notes section (or the owner's 'Idea and vision' section) of a wiki page. "
+        "It is added below existing text and marked as a note from Claude, never as an AI explanation. "
+        "Existing notes are never overwritten. Do not include secrets."
+    )
+    parameters = vol.Schema({
+        vol.Required("path"): str,
+        vol.Required("text"): vol.All(str, vol.Length(min=3, max=MAX_SAVE_CHARS)),
+        vol.Optional("section", default="notes"): vol.In(["notes", "vision"]),
+    })
+
+    async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
+        manager = _manager(hass)
+        args = tool_input.tool_args
+        await manager.async_save_note(str(args["path"]), str(args["text"]), section=str(args.get("section", "notes")), mode="append", source="claude")
+        return {"saved": True, "path": args["path"]}
+
+
 class WikiLLMApi(llm.API):
     """Die LLM-API „Auto Wiki“."""
 
@@ -130,7 +150,7 @@ class WikiLLMApi(llm.API):
             f"For the page overview/big-picture.md (kind overview) write instead: {OVERVIEW_PROMPT[language]}"
         )
         return llm.APIInstance(api=self, api_prompt=prompt, llm_context=llm_context,
-                               tools=[SearchTool(), GetPageTool(), PendingTool(), SaveExplanationTool()])
+                               tools=[SearchTool(), GetPageTool(), PendingTool(), SaveExplanationTool(), SaveNoteTool()])
 
 
 # ---------------------------------------------------------------- Dienste (für ha-mcp & Co.)
@@ -139,6 +159,7 @@ SERVICE_TOOLS: dict[str, type[llm.Tool]] = {
     "get_page": GetPageTool,
     "pending_explanations": PendingTool,
     "save_explanation": SaveExplanationTool,
+    "save_note": SaveNoteTool,
 }
 
 
@@ -157,5 +178,5 @@ def async_register_services(hass: Any) -> None:
 
     for name, tool_cls in SERVICE_TOOLS.items():
         tool, handler = make(tool_cls)
-        response = SupportsResponse.OPTIONAL if name == "save_explanation" else SupportsResponse.ONLY
+        response = SupportsResponse.OPTIONAL if name in ("save_explanation", "save_note") else SupportsResponse.ONLY
         hass.services.async_register(DOMAIN, name, handler, schema=tool.parameters, supports_response=response)
