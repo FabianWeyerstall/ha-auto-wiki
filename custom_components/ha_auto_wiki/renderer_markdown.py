@@ -387,6 +387,13 @@ class MarkdownRenderer:
         dashboards = [self.dash.analyze(d.url_path, d.title, d.config) for d in self.s.dashboards]
         entity_labels = {eid: info.labels for eid, info in self.s.entities.items()}
         by_key = {(a.item.kind, a.item.key): a for a in autos + scripts}
+        seen_paths: set[str] = set()
+        for a in autos + scripts:  # gleichnamige YAML-Automationen ohne id dürfen sich nicht überschreiben
+            base_path, n = a.path, 2
+            while a.path in seen_paths:
+                a.path = base_path[:-3] + f"-{n}.md"
+                n += 1
+            seen_paths.add(a.path)
 
         # Dashboard ↔ Automation/Skript
         dash_matches: dict[str, list[Match]] = {}

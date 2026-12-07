@@ -62,12 +62,18 @@ def default_language(hass: HomeAssistant) -> str:
     return "de" if (hass.config.language or "").lower().startswith("de") else "en"
 
 
+PROTECTED_DIRS = {"www", ".storage", "custom_components", "deps", "backups", "tts"}
+
+
 def resolve_output_dir(config_dir: str, value: str) -> Path:
     """Ausgabeordner muss innerhalb von /config liegen."""
     base = Path(config_dir).resolve()
     target = (base / (value or DEFAULT_OUTPUT_DIR)).resolve()
     if target == base or base not in target.parents:
         raise ValueError(f"output_dir must be a sub folder of {base}")
+    if target.relative_to(base).parts[0] in PROTECTED_DIRS:
+        # www wird von HA ohne Anmeldung ausgeliefert, die anderen enthalten Systemdaten
+        raise ValueError(f"output_dir must not be inside {target.relative_to(base).parts[0]}")
     return target
 
 
@@ -89,6 +95,7 @@ class WikiManager:
         self._secrets: set[str] = set()
         self.pages: list[Page] = []
         self.custom: dict[str, CustomPage] = {}
+        self.last_redacted = 0
         self._hist_store: Store[dict[str, Any]] = Store(hass, HISTORY_VERSION, HISTORY_KEY)
         self.hist: dict[str, Any] = {}
         self._hist_loaded = False
@@ -273,6 +280,7 @@ class WikiManager:
         except CustomPageError:
             pass
         self.hist["emergency_seeded"] = True  # gelöscht bleibt gelöscht
+        await self._hist_save()
 
     async def async_export(self, *, to_file: bool) -> Any:
         """Wiki als ZIP: in eine Datei unter /config (Dienst) oder als Bytes (Panel)."""
@@ -311,9 +319,18 @@ class WikiManager:
         return {"entity_id": entity_id, "label": found.name, "label_id": found.label_id}
     async def _custom_op(self, func: Any, *args: Any) -> Any:
         secrets = await self.hass.async_add_executor_job(load_secret_values, self.hass.config.config_dir)
-        redact = Redactor(secrets).redact
+        base_redact = Redactor(secrets).redact
+        counter = {"n": 0}
+
+        def redact(text: str) -> str:
+            out = base_redact(text)
+            counter["n"] += max(0, out.count("***") - text.count("***"))
+            return out
+
         try:
-            return await self.hass.async_add_executor_job(func, redact, *args)
+            result = await self.hass.async_add_executor_job(func, redact, *args)
+            self.last_redacted = counter["n"]
+            return result
         except CustomPageError as err:
             raise HomeAssistantError(str(err)) from err
 
@@ -384,6 +401,7 @@ class WikiManager:
                 )
             except NoteError as err:
                 raise HomeAssistantError(str(err)) from err
+        self.last_redacted = max(0, new_text.count("***") - page.text.count("***"))
         page.text = new_text
         if section == "notes":
             self.hist.setdefault("notes_ts", {})[path] = dt_util.now().strftime("%Y-%m-%d %H:%M")
@@ -600,7 +618,7 @@ async def ws_save_note(hass: HomeAssistant, connection: websocket_api.ActiveConn
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "save_failed", str(err))
         return
-    connection.send_result(msg["id"], {"text": text})
+    connection.send_result(msg["id"], {"text": text, "redacted": managers[0].last_redacted})
 
 
 @websocket_api.websocket_command({
@@ -720,7 +738,7 @@ async def _run_page_op(hass: HomeAssistant, connection: Any, msg: dict[str, Any]
 async def ws_page_create(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
     async def op(m: WikiManager) -> dict[str, Any]:
         path = await m.async_create_page(msg["title"], msg["text"], category=msg.get("category", ""), labels=msg.get("labels"))
-        return {"path": path}
+        return {"path": path, "redacted": m.last_redacted}
 
     await _run_page_op(hass, connection, msg, op)
 
@@ -730,7 +748,7 @@ async def ws_page_create(hass: HomeAssistant, connection: Any, msg: dict[str, An
 async def ws_page_update(hass: HomeAssistant, connection: Any, msg: dict[str, Any]) -> None:
     async def op(m: WikiManager) -> dict[str, Any]:
         await m.async_update_page(msg["path"], title=msg.get("title"), body=msg.get("text"), category=msg.get("category"), labels=msg.get("labels"))
-        return {"path": msg["path"]}
+        return {"path": msg["path"], "redacted": m.last_redacted}
 
     await _run_page_op(hass, connection, msg, op)
 
