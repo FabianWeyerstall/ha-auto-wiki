@@ -50,7 +50,7 @@ from .history import HISTORY_KEY, HISTORY_VERSION, diff, fingerprint, merge_log
 from .i18n import TEXTS, Translator
 from .renderer_markdown import MarkdownRenderer, Page
 from .custom_pages import CustomPage, CustomPageError, clean_fields, delete_custom_page, load_custom_pages, unique_path, write_custom_page
-from .storage import NoteError, Redactor, has_real_notes, load_secret_values, save_note_file, write_pages
+from .storage import NoteError, Redactor, current_section, has_real_notes, load_secret_values, save_note_file, write_pages
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -195,6 +195,33 @@ class WikiManager:
         self.ai_cache.set(path, entry[1], Redactor(self._secrets).redact(text), clean_model, dt_util.now().strftime("%Y-%m-%d"))
         await self.ai_cache.async_save()
         self.schedule()
+
+    async def async_setup_assistant(self, *, audience: str, who: str = "", idea: str = "", helper: str = "", skip: bool = False) -> None:
+        """Einrichtungsassistent: Zielgruppe, Idee und Ansprechperson ins Wiki schreiben (oder überspringen)."""
+        if skip:
+            self.hist["setup"] = "skipped"
+            await self._hist_save()
+            return
+        tr = Translator(self.language)
+        if audience not in ("family", "survivors", "successor", "me"):
+            raise HomeAssistantError("Invalid audience")
+        who, idea, helper = who.strip()[:200], idea.strip()[:2000], helper.strip()[:300]
+        lines = [tr("setup_for", who=tr("setup_aud_" + audience) + (f" ({who})" if who else ""))]
+        if idea:
+            lines += ["", idea]
+        big = next((p for p in self.pages if p.path == "overview/big-picture.md"), None)
+        existing = (current_section(big.text, "vision") or "").strip() if big else ""
+        text = "\n".join(lines)
+        if existing and existing not in tuple(TEXTS[lang]["ov_vision_placeholder"] for lang in TEXTS):
+            text = existing + "\n\n" + text
+        await self.async_save_note("overview/big-picture.md", text, section="vision", mode="replace", source="user")
+        if helper:
+            for page in list(self.custom.values()):
+                if page.title == tr("em_title") and tr("em_helper_placeholder") in page.body:
+                    await self.async_update_page(page.path, body=page.body.replace(tr("em_helper_placeholder"), helper))
+                    break
+        self.hist["setup"] = "done"
+        await self._hist_save()
 
     async def _hist_save(self) -> None:
         keys = ("hashes", "log", "since", "emergency_seeded", "notes_ts", "setup")
@@ -480,6 +507,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     websocket_api.async_register_command(hass, ws_get_data)
     websocket_api.async_register_command(hass, ws_export)
     websocket_api.async_register_command(hass, ws_note_ok)
+    websocket_api.async_register_command(hass, ws_setup)
     websocket_api.async_register_command(hass, ws_save_note)
     websocket_api.async_register_command(hass, ws_set_label)
     for handler in (ws_page_create, ws_page_update, ws_page_delete):
@@ -594,6 +622,30 @@ async def ws_set_label(hass: HomeAssistant, connection: websocket_api.ActiveConn
 
 
 
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_auto_wiki/setup",
+    vol.Optional("skip", default=False): bool,
+    vol.Optional("audience", default="family"): vol.In(["family", "survivors", "successor", "me"]),
+    vol.Optional("who", default=""): vol.All(str, vol.Length(max=200)),
+    vol.Optional("idea", default=""): vol.All(str, vol.Length(max=2000)),
+    vol.Optional("helper", default=""): vol.All(str, vol.Length(max=300)),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_setup(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Einrichtungsassistent aus dem Panel."""
+    managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]
+    if not managers:
+        connection.send_error(msg["id"], "not_loaded", "Auto Wiki is not set up")
+        return
+    try:
+        await managers[0].async_setup_assistant(audience=msg["audience"], who=msg["who"], idea=msg["idea"], helper=msg["helper"], skip=msg["skip"])
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "setup_failed", str(err))
+        return
+    connection.send_result(msg["id"], {})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "ha_auto_wiki/note_ok", vol.Required("path"): vol.All(str, vol.Length(max=300))})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -705,6 +757,7 @@ def ws_get_data(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
             "version": VERSION,
             "graph": manager.graph,
             "unlabeled": manager.unlabeled,
+            "setup": manager.hist.get("setup", ""),
             "labels": sorted(item.name for item in lr.async_get(hass).async_list_labels()),
             "placeholders": {
                 "notes": [TEXTS[lang]["notes_placeholder"] for lang in TEXTS],
