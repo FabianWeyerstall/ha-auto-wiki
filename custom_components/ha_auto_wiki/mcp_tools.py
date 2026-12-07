@@ -24,6 +24,7 @@ if TYPE_CHECKING:
 API_ID = DOMAIN
 MAX_PAGE_CHARS = 12000
 MAX_SAVE_CHARS = 4000
+DEFAULT_MCP_MODEL = "über MCP"
 
 
 def _manager(hass: Any) -> WikiManager:
@@ -101,7 +102,7 @@ class SaveExplanationTool(llm.Tool):
     async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
         manager = _manager(hass)
         args = tool_input.tool_args
-        await manager.async_save_explanation(str(args["path"]), str(args["text"]), str(args.get("model") or "MCP"))
+        await manager.async_save_explanation(str(args["path"]), str(args["text"]), str(args.get("model") or DEFAULT_MCP_MODEL))
         return {"saved": True, "path": args["path"]}
 
 
@@ -117,3 +118,31 @@ class WikiLLMApi(llm.API):
         )
         return llm.APIInstance(api=self, api_prompt=prompt, llm_context=llm_context,
                                tools=[SearchTool(), GetPageTool(), PendingTool(), SaveExplanationTool()])
+
+
+# ---------------------------------------------------------------- Dienste (für ha-mcp & Co.)
+SERVICE_TOOLS: dict[str, type[llm.Tool]] = {
+    "search": SearchTool,
+    "get_page": GetPageTool,
+    "pending_explanations": PendingTool,
+    "save_explanation": SaveExplanationTool,
+}
+
+
+def async_register_services(hass: Any) -> None:
+    """Dieselben vier Funktionen als Dienste mit Antwort, für jeden MCP-Server, der HA-Dienste aufrufen kann."""
+    from homeassistant.core import ServiceCall, SupportsResponse
+
+    def make(tool_cls: type[llm.Tool]):
+        tool = tool_cls()
+
+        async def handler(call: ServiceCall) -> dict[str, Any]:
+            data = tool.parameters(dict(call.data))
+            return dict(await tool.async_call(hass, llm.ToolInput(tool_name=tool.name, tool_args=data), None))  # type: ignore[arg-type]
+
+        return tool, handler
+
+    for name, tool_cls in SERVICE_TOOLS.items():
+        tool, handler = make(tool_cls)
+        response = SupportsResponse.OPTIONAL if name == "save_explanation" else SupportsResponse.ONLY
+        hass.services.async_register(DOMAIN, name, handler, schema=tool.parameters, supports_response=response)

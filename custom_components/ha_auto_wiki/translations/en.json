@@ -97,6 +97,58 @@
     "rebuild_now": {
       "name": "Rebuild wiki now",
       "description": "Regenerates all wiki pages immediately instead of waiting for the next change."
+    },
+    "search": {
+      "name": "Search wiki",
+      "description": "Searches wiki pages by words and returns paths and titles.",
+      "fields": {
+        "query": {
+          "name": "Query",
+          "description": "Words that must all appear."
+        },
+        "kind": {
+          "name": "Type",
+          "description": "Optional page type."
+        }
+      }
+    },
+    "get_page": {
+      "name": "Read wiki page",
+      "description": "Returns the page text (secrets removed) and its current AI explanation.",
+      "fields": {
+        "path": {
+          "name": "Path",
+          "description": "Page path, e.g. automations/flur.md."
+        }
+      }
+    },
+    "pending_explanations": {
+      "name": "List pending explanations",
+      "description": "Lists automations/scripts without a current AI explanation.",
+      "fields": {
+        "limit": {
+          "name": "Limit",
+          "description": "Maximum number of entries."
+        }
+      }
+    },
+    "save_explanation": {
+      "name": "Save AI explanation",
+      "description": "Stores an explanation for a page. It is shown marked as AI-generated; secrets are removed again.",
+      "fields": {
+        "path": {
+          "name": "Path",
+          "description": "Page path."
+        },
+        "text": {
+          "name": "Text",
+          "description": "The explanation (10 to 4000 characters)."
+        },
+        "model": {
+          "name": "Model",
+          "description": "Name shown in the label (optional)."
+        }
+      }
     }
   }
 }

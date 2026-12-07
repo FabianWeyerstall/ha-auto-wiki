@@ -270,3 +270,30 @@ async def test_ai_task_provider(hass: HomeAssistant, tmp_path: Path, aioclient_m
     assert mocked.called and aioclient_mock.call_count == 0
     text = (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
     assert "Von der HA-KI." in text and "KI-generiert" in text
+
+
+async def test_services_without_mcp_server(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
+    await _setup(hass, tmp_path, ai_enabled=True, ai_provider="mcp")
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+
+    async def svc(name, data):
+        return await hass.services.async_call(DOMAIN, name, data, blocking=True, return_response=True)
+
+    pending = await svc("pending_explanations", {})
+    assert "automations/hook.md" in [p["path"] for p in pending["pending"]]
+    page = await svc("get_page", {"path": "automations/hook.md"})
+    assert "geheimer-hook-4711" not in page["text"]
+    assert (await svc("search", {"query": "flurlicht"}))["total"] >= 1
+    await hass.services.async_call(DOMAIN, "save_explanation", {
+        "path": "automations/hook.md", "text": "**Idee:** Tut nichts. geheimer-hook-4711"}, blocking=True)
+    await _settle(hass)
+    text = (tmp_path / "wiki" / "automations" / "hook.md").read_text(encoding="utf-8")
+    assert "KI-generiert (über MCP," in text and "geheimer-hook-4711" not in text
+    assert aioclient_mock.call_count == 0
+    try:
+        await hass.services.async_call(DOMAIN, "save_explanation", {"path": "x.md", "text": "zu kurz"}, blocking=True)
+    except Exception:
+        pass
+    else:
+        raise AssertionError("Fehler erwartet")
