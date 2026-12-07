@@ -22,11 +22,12 @@ _English: Auto Wiki turns your Home Assistant setup into a self-updating Markdow
 | **Bereiche / Integrationen** | Geräte, Entitäten und betroffene Automationen pro Raum bzw. Integration |
 | **Seitenleiste** | Panel „Wiki“ (nur Admins) im Look & Feel von Home Assistant (Theme-Farben, Hell/Dunkel, mdi-Icons, Karten, Hinweisboxen, mobil mit Zurück-Pfeil): Volltextsuche, Filter-Chips nach Seitentyp, Brotkrumen, Knopf „In Home Assistant öffnen“ zur passenden Einstellungsseite, „Neu erzeugen“ |
 
-### Das System im Überblick (erster Wurf)
+### Das System im Überblick
 
+- **Das große Ganze** (`overview/big-picture.md`, Startseite des Reiters „Übersicht“): erklärt Einsteigern in Alltagssprache, was die Installation insgesamt macht: Zahlen, was sie für die Bewohner erledigt (Komfort, Energie, Sicherheit, Überwachen, eigene Hobbys), die Hauptbausteine, wie man sie bedient und was sie zum Laufen braucht. Oben steht der Abschnitt **„Idee und Vision“**, den du selbst ausfüllst und der beim Neu-Generieren erhalten bleibt (wie „Notizen“). Optional kann die KI (auch per MCP) den Gesamtzweck aus den Themen formulieren.
 - **Themen-Landkarte** (`overview/topics.md`): gruppiert Automationen, Skripte, Dashboards, Räume, Geräte und Helfer nach Funktionsbereichen. Sicher sind Themen aus **Labels**; ohne Label rät Auto Wiki (Automationen, die überwiegend Entitäten eines Labels beobachten, kommen dorthin, sonst nach gesteuerter Geräteart wie Licht oder Heizung). Jedes Thema nennt, wie sicher die Zuordnung ist, und wo es andere Themen berührt.
 - **Tagesablauf** (`overview/day.md`): morgens, tagsüber, abends, nachts, bei Anwesenheit, regelmäßig, beim Start und „jederzeit bei Ereignissen“, abgeleitet aus Uhrzeit-, Sonnen- und Anwesenheits-Auslösern.
-- Die Landkarte ist intern als Graph (Knoten und Kanten) angelegt, als Grundlage für eine spätere grafische Karte.
+- **Diagramm** (Reiter „Diagramm“ im Panel): interaktive Karte aus Themen, Automationen, Skripten, Dashboards und Geräten (Helfer und Bereiche lassen sich zuschalten). Ziehen, zoomen, suchen, Knoten anklicken zeigt die Verbindungen und führt zur Wiki-Seite. Das Panel hat drei Reiter: Übersicht, Landkarte (Themen und Tagesablauf), Diagramm. Geräte ohne Automation stehen unter „Geräte ohne Thema“ oder, wenn ihr Name ein Label enthält (z. B. „BBQ Thermometer“), beim passenden Thema (als „wegen des Namens zugeordnet“ markiert).
 
 ### Wie Dashboards und Automationen zusammengeführt werden
 

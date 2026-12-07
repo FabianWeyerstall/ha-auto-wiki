@@ -19,6 +19,7 @@ from .const import GENERATED_MARKER
 _LOGGER = logging.getLogger(__name__)
 
 NOTES_HEADINGS = ("Notizen", "Notes")
+VISION_HEADINGS = ("Idee und Vision", "Idea and vision")  # vom Besitzer gepflegter Abschnitt am Seitenanfang
 ORPHAN_DIR = "_verwaist"
 MIN_SECRET_LENGTH = 4
 SENSITIVE_KEY_RE = re.compile(
@@ -57,6 +58,37 @@ def merge_notes(new_text: str, old_text: str | None, placeholder: str) -> str:
         return new_text.rstrip("\n") + "\n\n## " + NOTES_HEADINGS[0] + "\n" + old_body
     heading_line = new_text[start:].split("\n", 1)[0]
     return new_text[:start] + heading_line + "\n" + old_body
+
+
+def _vision_span(text: str) -> tuple[int, int, int] | None:
+    """(Start der Überschrift, Beginn des Inhalts, Ende) des Vision-Abschnitts bis zur nächsten ``## ``-Überschrift."""
+    for heading in VISION_HEADINGS:
+        match = re.search(rf"(?m)^## {heading}\s*$\n?", text)
+        if match:
+            nxt = re.search(r"(?m)^## ", text[match.end():])
+            return match.start(), match.end(), match.end() + (nxt.start() if nxt else len(text) - match.end())
+    return None
+
+
+def merge_vision(new_text: str, old_text: str | None, placeholders: tuple[str, ...]) -> str:
+    """Übernimmt den Abschnitt „Idee und Vision“ aus der alten Datei, wenn der Besitzer ihn befüllt hat."""
+    if not old_text:
+        return new_text
+    old, new = _vision_span(old_text), _vision_span(new_text)
+    if old is None or new is None:
+        return new_text
+    body = old_text[old[1]:old[2]]
+    if not body.strip() or body.strip() in placeholders:
+        return new_text
+    return new_text[:new[1]] + body.rstrip("\n") + "\n\n" + new_text[new[2]:]
+
+
+def has_real_vision(text: str, placeholders: tuple[str, ...]) -> bool:
+    span = _vision_span(text)
+    if span is None:
+        return False
+    body = text[span[1]:span[2]].strip()
+    return bool(body) and body not in placeholders
 
 
 def has_real_notes(text: str, placeholders: tuple[str, ...]) -> bool:
@@ -139,6 +171,7 @@ def write_pages(
     base_dir: str,
     pages: dict[str, str],
     placeholders: tuple[str, ...],
+    vision_placeholders: tuple[str, ...] = (),
 ) -> WriteResult:
     """Schreibt alle Seiten, erhält Notizen, räumt verwaiste Seiten auf.
 
@@ -159,6 +192,7 @@ def write_pages(
                 continue
             old_text = target.read_text(encoding="utf-8")
         merged = merge_notes(content, old_text, placeholders[0] if placeholders else "")
+        merged = merge_vision(merged, old_text, vision_placeholders)
         final = f"{GENERATED_MARKER}\n{merged}"
         if not final.endswith("\n"):
             final += "\n"
@@ -178,7 +212,7 @@ def write_pages(
         if rel in wanted or rel.startswith(ORPHAN_DIR + os.sep) or not _is_generated(path):
             continue
         text = path.read_text(encoding="utf-8")
-        if has_real_notes(text, placeholders):
+        if has_real_notes(text, placeholders) or has_real_vision(text, vision_placeholders):
             dest = base / ORPHAN_DIR / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.move(str(path), dest)

@@ -79,3 +79,59 @@ def test_trigger_and_condition_helpers():
     assert condition_window([{"condition": "time", "after": "22:00:00", "before": "06:00:00"}]) == "night"
     assert condition_window([{"condition": "sun", "after": "sunset"}]) == "evening"
     assert condition_window([{"condition": "state", "entity_id": "x", "state": "on"}]) is None
+
+
+def test_big_picture_page():
+    renderer, pages = render()
+    text = pages["overview/big-picture.md"].text
+    assert "## Idee und Vision" in text and "Das System in Zahlen" in text
+    assert "**14** Geräte" in text and "**10** Automationen (8 davon eingeschaltet)" in text
+    for part in ("## Was das System für die Bewohner erledigt", "## Die Hauptbausteine", "## So bedienst du es", "## Was es zum Laufen braucht"):
+        assert part in text
+    assert "(../overview/topics.md#bbq)" in text and "Eigene Themen und Hobbys" in text
+    assert "{{AI}}" not in text and "Beteiligte" not in text
+    assert "(overview/big-picture.md)" in pages["index.md"].text
+    en = render("en")[1]["overview/big-picture.md"].text
+    assert "## Idea and vision" in en and "The system in numbers" in en
+
+
+def test_big_picture_vision_is_kept_and_ai_allowed(tmp_path):
+    from custom_components.ha_auto_wiki.i18n import TEXTS
+    from custom_components.ha_auto_wiki.storage import write_pages
+
+    _, pages = render()
+    placeholders = tuple(TEXTS[lang]["notes_placeholder"] for lang in TEXTS)
+    vision = tuple(TEXTS[lang]["ov_vision_placeholder"] for lang in TEXTS)
+    texts = {p: pg.text for p, pg in pages.items()}
+    write_pages(str(tmp_path), texts, placeholders, vision)
+    target = tmp_path / "overview" / "big-picture.md"
+    edited = target.read_text(encoding="utf-8").replace(vision[0], "Wir wollen abends nichts mehr von Hand schalten.")
+    target.write_text(edited, encoding="utf-8")
+    write_pages(str(tmp_path), texts, placeholders, vision)
+    again = target.read_text(encoding="utf-8")
+    assert "Wir wollen abends nichts mehr von Hand schalten." in again and vision[0] not in again
+    # auch nach Sprachwechsel bleibt der Text
+    en_texts = {p: pg.text for p, pg in render("en")[1].items()}
+    write_pages(str(tmp_path), en_texts, placeholders, vision)
+    assert "Wir wollen abends nichts mehr von Hand schalten." in target.read_text(encoding="utf-8")
+    assert "## Idea and vision" in target.read_text(encoding="utf-8")
+
+
+def test_big_picture_gets_ai_input_with_facts():
+    snap = snapshot()
+    renderer = MarkdownRenderer(snap, ai_lookup=lambda item: ("Dieses Zuhause hilft beim Grillen.", "Claude", "2026-12-07") if item.kind == "overview" else None)
+    pages = {p.path: p for p in renderer.render()}
+    text = pages["overview/big-picture.md"].text
+    assert "## KI-Erklärung" in text and "Dieses Zuhause hilft beim Grillen." in text and "KI-generiert (Claude" in text
+    inputs = [i for i in renderer.ai_inputs if i.kind == "overview"]
+    assert len(inputs) == 1 and "BBQ" in inputs[0].yaml and "Geräte: 14" in inputs[0].yaml
+
+
+def test_graph_has_devices_and_loose_devices():
+    renderer, _ = render()
+    graph = renderer.system_map.to_graph()
+    devices = {n["title"] for n in graph["nodes"] if n["kind"] == "device"}
+    assert "Grillthermometer" in devices and "Bewegungsmelder Flur" in devices
+    ids = {n["id"] for n in graph["nodes"]}
+    assert all(e["source"] in ids and e["target"] in ids for e in graph["edges"])
+    assert any(e["rel"] == "uses" and e["target"] == "device:Grillthermometer" for e in graph["edges"])

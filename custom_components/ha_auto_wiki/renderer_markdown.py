@@ -14,7 +14,7 @@ from .explain import Explainer, as_list, get_actions, get_conditions, get_trigge
 from .i18n import Translator
 from .model import ScriptLike, Snapshot
 from .narrative import Narrator
-from .overview import build_day, build_system_map, render_day, render_topics
+from .overview import build_day, build_system_map, render_big_picture, render_day, render_topics
 from .patterns import detect as detect_patterns
 from .quirks import HELPER_DOMAINS, collect_entities, collect_refs, scan_quirks
 
@@ -507,10 +507,24 @@ class MarkdownRenderer:
         found = self._ai_lookup(item)
         if not found:
             return []
+        return self._ai_lines(found)
+
+    def _ai_lines(self, found: tuple[str, str, str]) -> list[str]:
         text, model, stamp = found
         clean = "\n".join(line.lstrip("#").strip() if line.lstrip().startswith("#") else line for line in str(text).splitlines())
         clean = clean.replace("```", "")
         return [f"## {self.t('ai_heading')}", "", "> [!NOTE]", f"> {self.t('ai_label', model=model, ts=stamp)}", "", clean.strip(), ""]
+
+    def ai_block(self, path: str, title: str, kind: str, facts: str) -> list[str]:
+        """KI-Abschnitt für Seiten ohne Automation (z. B. „Das große Ganze“); die Fakten bilden den Hash."""
+        if self._ai_lookup is None:
+            return []
+        from .ai import AiInput  # noqa: PLC0415
+
+        item = AiInput(path=path, title=title, kind=kind, description="", local_text="", yaml=facts)
+        self.ai_inputs.append(item)
+        found = self._ai_lookup(item)
+        return self._ai_lines(found) if found else []
 
     def names(self, entity_ids: Any, limit: int = 8) -> str:
         names = sorted({self.s.name(e) for e in entity_ids}, key=natural)
@@ -764,6 +778,10 @@ class MarkdownRenderer:
         smap = build_system_map(self.s, items, dashboards, self._dash_labels, dash_matches,
                                 lambda a: service_domains(get_actions(a.item.config)), t)
         self.system_map = smap  # Grundlage für eine spätere grafische Karte (smap.to_graph())
+        big, facts = render_big_picture(self, self.s, items, dashboards, smap, t, slugify, md_escape)
+        ai = self.ai_block("overview/big-picture.md", t("ov_big_title"), "overview", facts)
+        big = [x for line in big for x in (ai if line == "{{AI}}" else [line])]
+        self.add("overview/big-picture.md", t("ov_big_title"), "overview", big)
         self.add("overview/topics.md", t("ov_topics_title"), "overview", render_topics(smap, self, t, slugify, md_escape))
         day = build_day(items, t, self.s.name)
         self.add("overview/day.md", t("ov_day_title"), "overview", render_day(day, smap, self, t, md_escape))
@@ -786,6 +804,7 @@ class MarkdownRenderer:
             body.insert(body.index(f"## {t('overview')}"), "")
             body.insert(body.index(f"## {t('overview')}"), t("ov_home_text"))
             body.insert(body.index(f"## {t('overview')}"), "")
+            body.insert(body.index(f"## {t('overview')}"), f"- {self.link(p, 'overview/big-picture.md', t('ov_big_title'))}")
             body.insert(body.index(f"## {t('overview')}"), f"- {self.link(p, 'overview/topics.md', t('ov_topics_title'))}")
             body.insert(body.index(f"## {t('overview')}"), f"- {self.link(p, 'overview/day.md', t('ov_day_title'))}")
             body.insert(body.index(f"## {t('overview')}"), "")
