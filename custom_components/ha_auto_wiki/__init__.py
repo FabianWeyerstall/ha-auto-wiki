@@ -126,15 +126,18 @@ class WikiManager:
                 await self.ai_cache.async_save()
         # Rendern ist reines Python auf Kopien der Daten: im Executor, damit
         # auch 400+ Automationen den Event-Loop nicht blockieren.
-        custom = await hass.async_add_executor_job(load_custom_pages, str(self.output_dir))
-        self.custom = {c.path: c for c in custom}
         if not self._hist_loaded:
             self.hist = await self._hist_store.async_load() or {}
             self._hist_loaded = True
+        if not self.hist.get("emergency_seeded"):
+            await self._seed_emergency_page()
+        custom = await hass.async_add_executor_job(load_custom_pages, str(self.output_dir))
+        self.custom = {c.path: c for c in custom}
         pages, ai_inputs, graph, unlabeled = await hass.async_add_executor_job(
             _render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None, custom, self.hist
         )
-        await self._hist_store.async_save({"hashes": self.hist["new_hashes"], "log": self.hist["log"], "since": self.hist["since"]})
+        await self._hist_store.async_save({"hashes": self.hist["new_hashes"], "log": self.hist["log"], "since": self.hist["since"],
+                                           "emergency_seeded": self.hist.get("emergency_seeded", False)})
         self.hist["hashes"] = self.hist["new_hashes"]
         custom_pages = [p for p in pages if p.kind == "custom"]
         pages = [p for p in pages if p.kind != "custom"]  # eigene Seiten schreibt der Generator nie
@@ -192,6 +195,23 @@ class WikiManager:
         self.ai_cache.set(path, entry[1], Redactor(self._secrets).redact(text), clean_model, dt_util.now().strftime("%Y-%m-%d"))
         await self.ai_cache.async_save()
         self.schedule()
+
+    async def _seed_emergency_page(self) -> None:
+        """Einmalig die Seite „Wenn etwas nicht geht“ mit leeren Standardabschnitten anlegen (nichts Geratenes)."""
+        tr = Translator(self.language)
+        base = str(self.output_dir)
+
+        def job() -> None:
+            today = dt_util.now().strftime("%Y-%m-%d")
+            title = tr("em_title")
+            page = CustomPage(unique_path(base, title), title, tr("em_body"), tr("em_category"), [], "user", today, today)
+            write_custom_page(base, page, must_exist=False)
+
+        try:
+            await self.hass.async_add_executor_job(job)
+        except CustomPageError:
+            pass
+        self.hist["emergency_seeded"] = True  # gelöscht bleibt gelöscht
 
     async def async_export(self, *, to_file: bool) -> Any:
         """Wiki als ZIP: in eine Datei unter /config (Dienst) oder als Bytes (Panel)."""
