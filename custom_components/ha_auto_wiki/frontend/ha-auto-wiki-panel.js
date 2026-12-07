@@ -521,7 +521,11 @@ const STYLE = `
   .nav { width:340px; min-width:260px; display:flex; flex-direction:column; gap:8px; padding:8px; overflow:auto; }
   .content { flex:1; overflow:auto; padding:8px 8px 48px; }
   .content .inner { max-width:1000px; margin:0 auto; }
-  :host([narrow]) .body[data-view="page"] .nav { display:none; }
+  :host([narrow]) .body { flex-direction:column; }
+  :host([narrow]) .body[data-view="page"] .nav { flex:none; overflow:visible; padding:8px 8px 0; min-width:0; }
+  :host([narrow]) .body[data-view="page"] .nav > :not(.searchwrap) { display:none; }
+  :host([narrow]) .content { flex:1; min-height:0; }
+  :host([narrow]) .body[data-view="list"] .nav { flex:1; min-height:0; }
   :host([narrow]) .body[data-view="list"] .content { display:none; }
   :host([narrow]) .nav { width:100%; }
   .searchbox { display:block; width:100%; }
