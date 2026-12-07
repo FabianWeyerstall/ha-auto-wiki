@@ -66,6 +66,7 @@ class CardInfo:
     title: str | None
     entities: list[str]
     actions: list[str] = field(default_factory=list)
+    script_ids: list[str] = field(default_factory=list)
     visibility: list[str] = field(default_factory=list)
 
 
@@ -133,16 +134,23 @@ class DashboardAnalyzer:
         if ctype == "conditional":
             visibility = self.visibility(card.get("conditions"))
         actions = []
+        script_ids = []
         for key, label in ACTION_KEYS:
             desc = self.action(card.get(key))
             if desc:
                 actions.append(f"{self.t(label)}: {desc}")
+            act = card.get(key)
+            if isinstance(act, dict):
+                svc = act.get("perform_action") or act.get("service")
+                if isinstance(svc, str) and svc.startswith("script."):
+                    script_ids.append(svc)
         out.append(CardInfo(
             depth=depth,
             type=ctype,
             title=card.get("title") or card.get("name") or card.get("primary") or card.get("heading"),
             entities=sorted(card_entities(own)),
             actions=actions,
+            script_ids=script_ids,
             visibility=visibility,
         ))
         for child in children:
@@ -163,6 +171,8 @@ class DashboardAnalyzer:
             return t("card_action_url", url=action.get("url_path", "?"))
         if kind in ("call-service", "perform-action"):
             service = action.get("perform_action") or action.get("service") or "?"
+            if isinstance(service, str) and service.startswith("script.") and service.split(".", 1)[1] not in ("turn_on", "turn_off", "toggle"):
+                return t("card_action_script", script=f"**{self.name(service)}**")
             target = action.get("target") or action.get("data") or action.get("service_data") or {}
             ids = [e for e in as_list(target.get("entity_id")) if looks_like_entity(e)] if isinstance(target, dict) else []
             text = t("card_action_service", service=service)

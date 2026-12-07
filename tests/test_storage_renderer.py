@@ -64,14 +64,15 @@ def test_dashboard_page_lists_automations_with_reasons():
 def test_script_page_shows_fields_and_callers():
     text = pages()["scripts/bbq-alarm-quittieren.md"].text
     assert "## Übergabeparameter" in text
-    assert "`ruhezeit` (Ruhezeit) – Minuten bis zum Anschneiden" in text
+    assert "Ruhezeit – Minuten bis zum Anschneiden (`ruhezeit`)" in text
 
 
 def test_project_page_for_label():
     text = pages()["projects/bbq.md"].text
     assert "BBQ Ruhezeit vorbei" in text
     # Garraum-Wächter hat kein Label, arbeitet aber mit BBQ-Entitäten
-    assert "## Zugehörige Automationen" in text.split("BBQ Garraum-Wächter")[0]
+    assert "## Zugehörige Automationen" in text
+    assert "BBQ Garraum-Wächter" in text.split("## Zugehörige Automationen")[1]
 
 
 def test_english_rendering():
@@ -241,3 +242,122 @@ def test_service_calls_on_many_entities_are_grouped():
         "anders: schalte **X** aus",
         "schalte **3 Lichter** (L2, L3, L4) aus".replace("**3 Lichter** (L2, L3, L4)", "**L2**, **L3** und **L4**"),
     ]
+
+
+# ---- Iteration 3: Erzählung, Muster, Glossar, Zusammenhänge, Systemgeschichte
+ENTITY_ID = re.compile(r"\b(?:sensor|binary_sensor|light|switch|cover|climate|input_boolean|input_number|input_select|script|automation|media_player|person|sun|timer|scene)\.[a-z0-9_]+\b")
+
+
+def prose(text: str) -> str:
+    """Seitentext ohne technischen Abschnitt, YAML und Code-Spans."""
+    text = text.split("## Technische Details")[0].split("## Technical details")[0]
+    text = re.sub(r"\]\([^)]*\)", "]", text)  # Link-Ziele sind Dateipfade
+    return re.sub(r"`[^`]*`", "", text)
+
+
+def test_no_entity_ids_in_prose_on_any_page():
+    for path, page in pages().items():
+        found = ENTITY_ID.findall(prose(page.text))
+        assert not found, f"{path}: {found}"
+
+
+def test_technical_section_holds_ids():
+    text = pages()["automations/1700000000001.md"].text
+    tech = text.split("## Technische Details")[1]
+    assert "`automation.bbq_garraum_waechter`" in tech and "`sensor.grill_garraum`" in tech and "```yaml" in tech
+
+
+def test_narrative_flow_for_branching_automation():
+    text = pages()["automations/1700000000001.md"].text
+    assert "## So läuft es ab" in text
+    assert "Sie hat 3 verschiedene Auslöser:" in text
+    assert "(Auslöser „zu_heiss“)" in text
+    assert "Als Erstes unterscheidet sie die Fälle: falls gilt: der Auslöser war „zu_heiss“, dann sendet sie eine Benachrichtigung an das Handy „pixel“" in text
+    assert "in allen anderen Fällen sendet sie eine Benachrichtigung an die Oberfläche von Home Assistant" in text
+    assert "Danach prüft sie: falls gilt: **Sonne** ist „unter dem Horizont“, dann schaltet sie **Terrassenlicht** ein" in text
+    assert "Zum Schluss wartet sie, bis **Grillthermometer online** ist „an“ (höchstens 10 Minuten)." in text
+
+
+def test_narrative_english_and_script():
+    en = pages("en")["automations/1650000000000.md"].text
+    assert "It starts when **Bewegung Flur** changes to “on”." in en
+    assert "First, it turns on **Flur Licht** (brightness 30 %). Then it waits 2 minutes. Finally, it turns off **Flur Licht**." in en
+    script = pages()["scripts/bbq-alarm-quittieren.md"].text
+    assert "Als Erstes schaltet es **4 Schalter-Helfer** aus: Alarm Fühler 1," in script
+    assert "Danach startet es den Timer **Ruhezeit Fleisch** (10 Minuten)." in script
+
+
+def test_patterns_are_recognised():
+    from custom_components.ha_auto_wiki.patterns import detect
+
+    ents = {e: i.name for e, i in snapshot().entities.items()}
+    name = lambda e: ents.get(e, e)  # noqa: E731
+    by_key = {a.key: a for a in snapshot().automations}
+    assert detect(by_key["bbq_ziel_erreicht_1"].config, "automation", "", [], name, {"media_player"}) == ["threshold_alert"]
+    assert detect(by_key["1650000000000"].config, "automation", "Flurlicht", [], name, {"light"}) == ["motion_light_delay"]
+    assert detect(by_key["1650000000002"].config, "automation", "", [], name, {"light", "climate"}) == ["schedule"]
+    assert detect(by_key["bbq_ruhezeit_ende"].config, "automation", "", [], name, set()) == ["timer_end"]
+    assert detect(by_key["1700000000099"].config, "automation", "1. Urlaub Alle Fenster", ["Urlaub"], name, {"cover"}) == ["presence_sim", "cover_sun"] or \
+        detect(by_key["1700000000099"].config, "automation", "1. Urlaub Alle Fenster", ["Urlaub"], name, {"cover"})[0] == "presence_sim"
+    remote = {"mode": "single", "triggers": [{"trigger": "event", "event_type": "zha_event", "id": "an"}, {"trigger": "event", "event_type": "zha_event", "id": "aus"}],
+              "actions": [{"choose": [{"conditions": [{"condition": "trigger", "id": "an"}], "sequence": []}]}]}
+    assert detect(remote, "automation", "Taster", [], name, set()) == ["remote"]
+    window = {"triggers": [{"trigger": "state", "entity_id": "binary_sensor.fenster_bad", "to": "on"}], "actions": [{"action": "climate.set_hvac_mode", "target": {"entity_id": "climate.wohnzimmer"}, "data": {"hvac_mode": "off"}}]}
+    assert detect(window, "automation", "Fenster Heizung", [], name, {"climate"})[0] == "window_heating"
+    battery = {"triggers": [{"trigger": "numeric_state", "entity_id": "sensor.tuer_batterie", "below": 15}], "actions": [{"action": "notify.mobile_app_pixel", "data": {"message": "leer"}}]}
+    assert detect(battery, "automation", "Batterie", [], name, set())[0] == "battery"
+
+
+def test_pattern_shown_on_page():
+    text = pages()["automations/1650000000000.md"].text
+    assert "**Muster: Bewegungslicht mit Nachlauf.**" in text
+    assert "beginnt die Wartezeit von vorn" in text
+
+
+def test_glossary_and_term_links():
+    result = pages()
+    glossary = result["glossary.md"].text
+    for heading in ("## Helfer", "## Modus", "## Trigger-ID", "## Template", "## Szene", "## Label"):
+        assert heading in glossary
+    page = result["automations/bbq-ziel-erreicht-1.md"].text
+    assert "[Modus](../glossary.md#modus)" in page and "[Helfer](../glossary.md#helfer)" in page and "[Template](../glossary.md#template)" in page
+    assert "glossary.md" in result["index.md"].text
+    assert "## So liest du dieses Wiki" in result["index.md"].text
+    assert "## Glossary" not in pages("en")["glossary.md"].text and "## Helper" in pages("en")["glossary.md"].text
+
+
+def test_connections_section():
+    page = pages()["automations/bbq-ziel-erreicht-1.md"].text
+    sec = page.split("## Wie hängt es zusammen?")[1].split("## Eigenheiten")[0]
+    assert "**Schaut auf:** Grill Fühler 1" in sec
+    assert "**Für dich einstellbar:** Alarm Fühler 1 (im Dashboard [BBQ Grill](../dashboards/dashboard-bbq.md))" in sec
+    script = pages()["scripts/bbq-alarm-quittieren.md"].text
+    assert "## Wie hängt es zusammen?" in script and "**Zu sehen im Dashboard:** [BBQ Grill]" in script
+    # Skript wird von der Dashboard-Schaltfläche, aber auch von Automationen aufgerufen
+    from custom_components.ha_auto_wiki.model import ScriptLike
+
+    snap = snapshot()
+    snap.automations.append(ScriptLike("automation", "ruft", "automation.ruft", {"alias": "Ruft Skript", "triggers": [{"trigger": "homeassistant", "event": "start"}],
+                                                                              "actions": [{"action": "script.bbq_alarm_quittieren"}]}, "on"))
+    out = {p.path: p.text for p in MarkdownRenderer(snap).render()}
+    assert "**Wird gestartet von:** [Ruft Skript](../automations/ruft.md)" in out["scripts/bbq-alarm-quittieren.md"]
+    assert "**Startet Skripte:** [BBQ Alarm quittieren](../scripts/bbq-alarm-quittieren.md)" in out["automations/ruft.md"]
+
+
+def test_system_story_for_project_and_dashboard():
+    result = pages()
+    for path in ("projects/bbq.md", "dashboards/dashboard-bbq.md"):
+        text = result[path].text
+        assert "## So funktioniert das System" in text, path
+        assert "**Bedienung:** Du bedienst es über das Dashboard [BBQ Grill](../dashboards/dashboard-bbq.md) (Tabs: Grill, Einstellungen)." in text
+        assert "**4 gleichartige Automationen** (Alarm bei Schwellwert)" in text
+        assert "Tippst du auf „Alarm quittieren“, startet das Skript [BBQ Alarm quittieren]" in text
+    story = result["projects/bbq.md"].text
+    assert "**Was du einstellen kannst:** Alarm Fühler 1" in story
+    assert "**Was gemessen wird:** Garraum-Temperatur, Grill Fühler 1" in story
+    assert "[BBQ Garraum-Wächter](../automations/1700000000001.md) (Alarm bei Schwellwert)" in story
+
+
+def test_message_templates_are_humanised():
+    text = pages()["automations/bbq-ziel-erreicht-1.md"].text
+    assert "Fühler 1 hat [Grill Fühler 1] °C erreicht!" in text.split("## Technische Details")[0]

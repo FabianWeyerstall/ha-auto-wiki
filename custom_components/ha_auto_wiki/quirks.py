@@ -158,10 +158,10 @@ def scan_quirks(
     entities = sorted(collect_entities(config))
     helpers = [e for e in entities if e.split(".", 1)[0] in HELPER_DOMAINS]
     if helpers:
-        quirks.append(t("quirk_helpers", names=", ".join(f"{name_fn(h)} (`{h}`)" for h in helpers)))
+        quirks.append(t("quirk_helpers", names=", ".join(name_fn(h) for h in helpers)))
     scripts = [e for e in entities if e.startswith("script.")]
     if scripts:
-        quirks.append(t("quirk_scripts", names=", ".join(f"{name_fn(s)} (`{s}`)" for s in scripts)))
+        quirks.append(t("quirk_scripts", names=", ".join(name_fn(s) for s in scripts)))
     return quirks
 
 

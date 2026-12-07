@@ -13,6 +13,7 @@ const UI = {
     integration: "Integrationen",
     project: "Projekte",
     index: "Übersichten",
+    glossary: "Glossar",
     rebuild: "Neu erzeugen",
     rebuilding: "Wird erzeugt …",
     empty: "Noch keine Seiten. Das Wiki wird kurz nach dem Start erzeugt.",
@@ -32,6 +33,7 @@ const UI = {
     integration: "Integrations",
     project: "Projects",
     index: "Overviews",
+    glossary: "Glossary",
     rebuild: "Rebuild",
     rebuilding: "Rebuilding …",
     empty: "No pages yet. The wiki is generated shortly after startup.",
@@ -42,7 +44,7 @@ const UI = {
   },
 };
 
-const KINDS = ["automation", "script", "dashboard", "project", "area", "integration", "index"];
+const KINDS = ["automation", "script", "dashboard", "project", "area", "integration", "glossary", "index"];
 
 function esc(text) {
   return String(text)
@@ -148,14 +150,23 @@ function renderMarkdown(md) {
   return out.join("\n");
 }
 
+function slug(text) {
+  return String(text)
+    .toLowerCase()
+    .replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/ß/g, "ss")
+    .normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
 function resolvePath(from, href) {
+  const hash = href.includes("#") ? "#" + href.split("#")[1] : "";
+  href = href.split("#")[0];
   if (/^[a-z]+:/i.test(href)) return null;
   const parts = from.split("/").slice(0, -1);
   for (const seg of href.split("/")) {
     if (seg === "..") parts.pop();
     else if (seg && seg !== ".") parts.push(seg);
   }
-  return parts.join("/");
+  return parts.join("/") + hash;
 }
 
 class HaAutoWikiPanel extends HTMLElement {
@@ -224,13 +235,19 @@ class HaAutoWikiPanel extends HTMLElement {
     }
   }
 
-  _open(path) {
+  _open(rawPath) {
+    const [path, anchor] = String(rawPath).split("#");
     if (!this._byPath.has(path)) return;
     this._current = path;
     history.replaceState(null, "", `#page=${encodeURIComponent(path)}`);
     this._renderPage();
     this._renderList();
-    this.shadowRoot.querySelector("main").scrollTop = 0;
+    const main = this.shadowRoot.querySelector("main");
+    main.scrollTop = 0;
+    if (anchor) {
+      const target = [...this.shadowRoot.querySelectorAll("article h2")].find((h) => slug(h.textContent) === anchor);
+      if (target) target.scrollIntoView();
+    }
   }
 
   _filtered() {

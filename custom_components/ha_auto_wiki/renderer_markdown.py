@@ -10,10 +10,12 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from .dashboards import DashboardAnalyzer, DashboardInfo, Match, dashboard_labels, match_items
-from .explain import Explainer, get_actions, get_conditions, get_triggers, short_template
+from .explain import Explainer, as_list, get_actions, get_conditions, get_triggers, short_template
 from .i18n import Translator
 from .model import ScriptLike, Snapshot
-from .quirks import collect_entities, collect_refs, scan_quirks
+from .narrative import Narrator
+from .patterns import detect as detect_patterns
+from .quirks import HELPER_DOMAINS, collect_entities, collect_refs, scan_quirks
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -48,6 +50,16 @@ def natural(text: str) -> list[Any]:
     return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", text)]
 
 
+def _iter_dicts(node: Any):
+    if isinstance(node, dict):
+        yield node
+        for v in node.values():
+            yield from _iter_dicts(v)
+    elif isinstance(node, list):
+        for v in node:
+            yield from _iter_dicts(v)
+
+
 def md_escape(text: Any) -> str:
     return str(text).replace("|", "\\|").replace("\n", " ")
 
@@ -72,9 +84,23 @@ class Analyzed:
     errors: list[str] = field(default_factory=list)
     affected: list[tuple[str, str | None, str]] = field(default_factory=list)  # (Name, Bereich, Domain)
     purpose: list[str] = field(default_factory=list)
+    patterns: list[str] = field(default_factory=list)
+    narrative: list[str] = field(default_factory=list)
+    watches: set[str] = field(default_factory=set)
+    helpers: set[str] = field(default_factory=set)
+    terms: list[str] = field(default_factory=list)
 
-    def with_purpose(self, renderer: "MarkdownRenderer", errors: list[str]) -> "Analyzed":
-        self.purpose = renderer._guard(errors, "purpose", renderer.derive_purpose, self.item, self.affected) or []
+    def with_details(self, renderer: "MarkdownRenderer", errors: list[str]) -> "Analyzed":
+        g = renderer._guard
+        item = self.item
+        self.patterns = g(errors, "patterns", renderer.find_patterns, self) or []
+        self.purpose = g(errors, "purpose", renderer.derive_purpose, item, self.affected) or []
+        self.narrative = g(errors, "narrative", renderer.narrator(item.kind).narrate, item.config, item.kind) or []
+        cfg = item.config
+        trig_cond = {"t": get_triggers(cfg), "c": get_conditions(cfg)} if item.kind == "automation" else {"c": get_conditions(cfg)}
+        self.watches = renderer.all_entities(list(trig_cond.values()))
+        self.helpers = {e for e in self.entities if e.split(".", 1)[0] in HELPER_DOMAINS}
+        self.terms = renderer.terms_for(self)
         return self
 
 
@@ -91,6 +117,9 @@ class MarkdownRenderer:
         )
         self.dash = DashboardAnalyzer(self.t, snapshot.name)
         self.pages: list[Page] = []
+        self._by_entity: dict[str, Analyzed] = {}
+        self._dash_of_entity: dict[str, list[DashboardInfo]] = {}
+        self._dash_labels: dict[str, list[str]] = {}
 
     # ------------------------------------------------------------ Grundlagen
     @staticmethod
@@ -166,7 +195,7 @@ class MarkdownRenderer:
             summary=self._guard(errors, "summary", self.ex.summary, cfg) or "",
             errors=errors,
             affected=self._guard(errors, "affected", self.affected_items, cfg) or [],
-        ).with_purpose(self, errors)
+        ).with_details(self, errors)
 
     def all_entities(self, cfg: Any) -> set[str]:
         """Entitäten inkl. der über Registry-IDs referenzierten (Geräte-Aktionen)."""
@@ -176,10 +205,28 @@ class MarkdownRenderer:
         return entities
 
     def affected_items(self, cfg: dict[str, Any]) -> list[tuple[str, str | None, str]]:
-        """Was die Aktionen ansteuern: (Name, Bereich, Domain)."""
-        actions = get_actions(cfg)
-        ents = self.all_entities(actions)
-        _, devs = collect_refs(actions)
+        """Was die Aktionen ansteuern (nicht: was sie nur abfragen): (Name, Bereich, Domain)."""
+        ents: set[str] = set()
+        devs: set[str] = set()
+        for step in _iter_dicts(get_actions(cfg)):
+            service = step.get("action", step.get("service"))
+            is_device = "device_id" in step and "domain" in step and "type" in step
+            if not is_device and not (isinstance(service, str) and "." in service):
+                continue
+            if isinstance(service, str) and service.startswith("script.") and service.split(".", 1)[1] not in ("turn_on", "turn_off", "toggle", "reload"):
+                ents.add(service)
+            sources = [step, step.get("target") if isinstance(step.get("target"), dict) else {}, step.get("data") if isinstance(step.get("data"), dict) else {}]
+            found_entity = False
+            for src in sources:
+                for raw in as_list(src.get("entity_id")):
+                    if not isinstance(raw, str) or "{" in raw:
+                        continue
+                    eid = self.s.entity_for_registry_id(raw) if len(raw) == 32 and "." not in raw else raw
+                    if eid and "." in eid:
+                        ents.add(eid)
+                        found_entity = True
+            if is_device and not found_entity:
+                devs.add(str(step["device_id"]))
         items: list[tuple[str, str | None, str]] = []
         covered: set[str] = set()
         for eid in sorted(ents):
@@ -222,7 +269,7 @@ class MarkdownRenderer:
                 sentences.append(t("purpose_generic", n=steps))
         sentences = [". ".join(sentences)] if sentences else []
         platforms = {str(tr.get("trigger", tr.get("platform"))) for tr in get_triggers(cfg) if isinstance(tr, dict)}
-        trig_text = self.ex.join([self.ex.trigger(x) for x in get_triggers(cfg)[:2]], "or")
+        trig_text = self.ex.join([re.sub(r" \[(?:Kennung|id): [^\]]+\]", "", self.ex.trigger(x)) for x in get_triggers(cfg)[:2]], "or")
         if item.kind == "script" or not platforms:
             sentences.append(t("purpose_when_manual"))
         elif platforms <= {"sun", "time", "time_pattern", "calendar"}:
@@ -239,6 +286,33 @@ class MarkdownRenderer:
         if item.labels:
             sentences.append(t("purpose_project", labels=", ".join(item.labels)))
         return [s if s.endswith((".", "…")) else s + "." for s in sentences if s]
+
+    def narrator(self, kind: str) -> Narrator:
+        return Narrator(self.ex, kind)
+
+    def find_patterns(self, a: "Analyzed") -> list[str]:
+        domains = {d for _, _, d in a.affected}
+        return detect_patterns(a.item.config, a.item.kind, a.item.alias or "", a.item.labels, self.s.name, domains)
+
+    def terms_for(self, a: "Analyzed") -> list[str]:
+        """Glossar-Begriffe, die auf dieser Seite vorkommen."""
+        cfg = a.item.config
+        terms = ["mode"] if a.item.kind == "automation" else []
+        if a.helpers:
+            terms.append("helper")
+        if any(isinstance(tr, dict) and tr.get("id") for tr in get_triggers(cfg)):
+            terms.append("trigger_id")
+        if any("{{" in str(v) or "{%" in str(v) for d in _iter_dicts(cfg) for v in d.values() if isinstance(v, str)):
+            terms.append("template")
+        if "scene" in service_domains(get_actions(cfg)) or any("scene" in d for d in _iter_dicts(get_actions(cfg))):
+            terms.append("scene")
+        if a.item.labels:
+            terms.append("label")
+        if any(e.startswith("script.") for e in a.entities) or a.item.kind == "script":
+            terms.append("script")
+        if "use_blueprint" in cfg:
+            terms.append("blueprint")
+        return terms
 
     @staticmethod
     def _guard(errors: list[str], part: str, fn: Any, *args: Any) -> Any:
@@ -269,12 +343,18 @@ class MarkdownRenderer:
             for m in matches:
                 item_dashboards[(m.kind, m.key)].append(d)
 
-        # Wer ruft welches Skript auf?
+        # Wer ruft welches Skript auf? Welche Entität steht auf welchem Dashboard?
+        self._by_entity = {a.item.entity_id: a for a in autos + scripts if a.item.entity_id}
+        self._dash_of_entity = defaultdict(list)
+        for d in dashboards:
+            for eid in d.entities:
+                self._dash_of_entity[eid].append(d)
         callers: dict[str, list[Analyzed]] = defaultdict(list)
         for a in autos + scripts:
             for eid in a.entities:
-                if eid.startswith("script."):
+                if eid.startswith(("script.", "automation.")):
                     callers[eid].append(a)
+        self._dash_labels = {d.url_path: dashboard_labels(d, entity_labels, self.s.labels) for d in dashboards}
 
         for a in autos + scripts:
             self._safe_page(a.path, a.title, lambda a=a: self.render_item(a, item_dashboards.get((a.item.kind, a.item.key), []), callers), a.item.config)
@@ -286,7 +366,8 @@ class MarkdownRenderer:
             lambda: self.render_dashboard_index(dashboards),
             lambda: self.render_areas(autos + scripts),
             lambda: self.render_integrations(autos + scripts),
-            lambda: self.render_projects(autos + scripts),
+            lambda: self.render_projects(autos + scripts, dashboards, dash_matches, by_key),
+            lambda: self.render_glossary(),
             lambda: self.render_home(autos, scripts, dashboards),
         ):
             self._safe_page("", "", step)
@@ -311,10 +392,8 @@ class MarkdownRenderer:
         t, item, cfg, p = self.t, a.item, a.item.config, a.path
         body: list[str] = []
         meta = []
-        if item.entity_id:
-            meta.append(f"`{item.entity_id}`")
         if item.state:
-            meta.append(t("state_line", state=item.state))
+            meta.append(t("state_line", state=self.t.state(item.state)))
         if item.last_triggered:
             meta.append(t("last_triggered", ts=item.last_triggered))
         if meta:
@@ -329,14 +408,21 @@ class MarkdownRenderer:
         desc = (cfg.get("description") or "").strip()
         if desc:
             body += [desc, ""]
+        if a.patterns:
+            key = a.patterns[0]
+            body += [f"**{t('pattern_word').capitalize()}: {t(f'pat_{key}_title')}.** {t(f'pat_{key}_text')}", ""]
         if a.purpose:
             body += [" ".join(a.purpose), ""]
             if not desc:
                 body += [t("purpose_derived"), ""]
-        elif not desc:
+        elif not desc and not a.patterns:
             body += [t("no_description"), ""]
         if a.summary:
             body += [f"## {t('in_short')}", "", a.summary, ""]
+        if a.narrative:
+            body += [f"## {t('narrative')}", ""]
+            for para in a.narrative:
+                body += [para, ""]
 
         if item.kind == "automation":
             trig = get_triggers(cfg)
@@ -354,7 +440,7 @@ class MarkdownRenderer:
                 spec = spec or {}
                 label = spec.get("name") or name
                 extra = f" – {spec['description']}" if spec.get("description") else ""
-                body.append(f"- `{name}` ({md_escape(label)}){extra}")
+                body.append(f"- {md_escape(label)}{extra} (`{name}`)")
             body.append("")
 
         body += [f"## {t('what_section')}", ""]
@@ -372,25 +458,60 @@ class MarkdownRenderer:
             body.append(t("affects_none"))
         body.append("")
 
+        body += self.connections(a, dashboards, callers)
+
         body += [f"## {t('quirks')}", ""]
         body += [f"- {q}" for q in a.quirks]
         body.append("")
+        if a.terms:
+            links = [self.link(p, f"glossary.md#{slugify(t(f'gl_{k}_title'))}", t(f"gl_{k}_title")) for k in a.terms]
+            body += [f"_{t('terms_on_page')}: " + " · ".join(links) + "_", ""]
 
-        if dashboards:
-            body += [f"## {t('related_dashboards')}", ""]
-            body += [f"- {self.link(p, f'dashboards/{slugify(d.url_path)}.md', d.title)}" for d in dashboards]
-            body.append("")
-        if item.kind == "script" and callers.get(f"script.{item.key}"):
-            body += [f"## {t('called_by')}", ""]
-            body += [f"- {self.link(p, c.path, c.title)}" for c in callers[f"script.{item.key}"]]
-            body.append("")
-
-        body += [f"## {t('entities')}", ""]
+        body += [f"## {t('technical')}", ""]
+        ids = []
+        if item.entity_id:
+            ids.append(f"`{item.entity_id}`")
+        if item.key:
+            ids.append(f"id `{item.key}`")
+        if ids:
+            body += [f"{t('tech_ids')}: " + ", ".join(ids), ""]
         body += self.entity_table(a.entities)
         body += ["", "<details><summary>YAML</summary>", "", "```yaml", dump_yaml(cfg).rstrip(), "```", "", "</details>"]
         areas = sorted({self.s.info(e).area for e in a.entities if self.s.info(e).area} | ({item.area} if item.area else set()))
         self.add(p, a.title, item.kind, body, labels=item.labels, areas=areas,
                  dashboards=[d.title for d in dashboards])
+
+    def names(self, entity_ids: Any, limit: int = 8) -> str:
+        names = sorted({self.s.name(e) for e in entity_ids}, key=natural)
+        text = ", ".join(names[:limit])
+        return text + (f" {self.t('hc_more', n=len(names) - limit)}" if len(names) > limit else "")
+
+    def connections(self, a: Analyzed, dashboards: list[DashboardInfo], callers: dict[str, list[Analyzed]]) -> list[str]:
+        """„Wie hängt es zusammen?“: was gelesen, gesteuert, eingestellt, aufgerufen wird."""
+        t, p = self.t, a.path
+        lines: list[str] = []
+        watches = {e for e in a.watches if e.split(".", 1)[0] not in HELPER_DOMAINS and not e.startswith("script.")}
+        if watches:
+            lines.append(f"- **{t('hc_watches')}:** {self.names(watches)}")
+        if a.helpers:
+            parts = []
+            for eid in sorted(a.helpers, key=lambda e: natural(self.s.name(e))):
+                dashes = self._dash_of_entity.get(eid, [])
+                where = t("hc_settings_where", dash=", ".join(self.link(p, f"dashboards/{slugify(d.url_path)}.md", d.title) for d in dashes)) if dashes else t("hc_settings_nodash")
+                parts.append(f"{self.s.name(eid)} ({where})")
+            lines.append(f"- **{t('hc_settings')}:** " + "; ".join(parts[:6]) + (f" {t('hc_more', n=len(parts) - 6)}" if len(parts) > 6 else ""))
+        called = [self._by_entity[e] for e in sorted(a.entities) if e.startswith("script.") and e in self._by_entity]
+        if called:
+            lines.append(f"- **{t('hc_calls')}:** " + ", ".join(self.link(p, c.path, c.title) for c in called))
+        own = a.item.entity_id or ""
+        who = [c for c in callers.get(own, []) if c is not a]
+        if who:
+            lines.append(f"- **{t('hc_called_by')}:** " + ", ".join(self.link(p, c.path, c.title) for c in who))
+        if dashboards:
+            lines.append(f"- **{t('hc_dashboards')}:** " + ", ".join(self.link(p, f"dashboards/{slugify(d.url_path)}.md", d.title) for d in dashboards))
+        if not lines:
+            return []
+        return [f"## {t('how_connected')}", "", *lines, ""]
 
     def _each(self, errors: list[str], part: str, fn: Any, value: Any) -> str:
         result = self._guard(errors, part, fn, value)
@@ -399,7 +520,9 @@ class MarkdownRenderer:
     def render_dashboard(self, d: DashboardInfo, matches: list[Match], by_key: dict[tuple[str, str], Analyzed]) -> None:
         t = self.t
         p = f"dashboards/{slugify(d.url_path)}.md"
-        body = [t("dashboard_url", url=d.url_path), ""]
+        body = []
+        matched = [by_key[(m.kind, m.key)] for m in matches if (m.kind, m.key) in by_key]
+        body += self.story(p, d.title, set(d.entities), matched, [d])
         body += [f"## {t('views')}", ""]
         for view in d.views:
             body.append(f"### {view.title}")
@@ -436,9 +559,82 @@ class MarkdownRenderer:
                     reasons.append(t("match_reason_entities", entities=names))
                 body.append(f"- {self.link(p, a.path, a.title)} – {'; '.join(reasons)}")
             body.append("")
-        body += [f"## {t('entities')}", ""]
+        body += [f"## {t('technical')}", "", t("dashboard_url", url=d.url_path), ""]
         body += self.entity_table(d.entities)
         self.add(p, d.title, "dashboard", body)
+
+    SENSOR_DOMAINS = ("sensor", "binary_sensor", "weather", "person")
+    ACTUATOR_DOMAINS = ("light", "switch", "cover", "climate", "fan", "lock", "media_player", "vacuum", "siren", "valve", "water_heater", "humidifier", "button")
+
+    def story(self, p: str, name: str, entity_ids: set[str], items: list[Analyzed], dashboards: list[DashboardInfo]) -> list[str]:
+        """„So funktioniert das System“: erzählende Übersicht für ein Projekt oder Dashboard."""
+        t = self.t
+        helpers = {e for e in entity_ids if e.split(".", 1)[0] in HELPER_DOMAINS}
+        sensors = {e for e in entity_ids if e.split(".", 1)[0] in self.SENSOR_DOMAINS and e.split(".", 1)[0] != "person"}
+        devices = {e for e in entity_ids if e.split(".", 1)[0] in self.ACTUATOR_DOMAINS}
+        autos = sorted((a for a in items if a.item.kind == "automation"), key=lambda a: natural(a.title))
+        scripts = sorted((a for a in items if a.item.kind == "script"), key=lambda a: natural(a.title))
+        parts = []
+        for key, n in (("auto", len(autos)), ("script", len(scripts)), ("helper", len(helpers)), ("sensor", len(sensors)), ("device", len(devices))):
+            if n:
+                parts.append(t(f"sys_part_{key}", n=n))
+        out = [f"## {t('system_title')}", ""]
+        if parts:
+            out += [t("sys_intro", name=name, parts=self.ex.join(parts, "and")), ""]
+        controls = []
+        for d in dashboards:
+            views = ", ".join(v.title for v in d.views)
+            out += [t("sys_operate", dash=self.link(p, f"dashboards/{slugify(d.url_path)}.md", d.title), views=t("sys_views", views=views) if views else ""), ""]
+            for view in d.views:
+                for card in view.cards:
+                    if card.actions:
+                        controls.append((card, d))
+        if controls:
+            texts = [f"„{c.title or c.type}“ ({'; '.join(c.actions)})" for c, _ in controls[:6]]
+            out += [t("sys_controls", items="; ".join(texts)), ""]
+        if sensors:
+            out += [t("sys_measured", items=self.names(sensors)), ""]
+        if helpers:
+            out += [t("sys_settings", items=self.names(helpers)), ""]
+        if devices:
+            out += [t("sys_devices", items=self.names(devices)), ""]
+        if autos:
+            out += [t("sys_reacts"), ""]
+            groups: dict[str, list[Analyzed]] = {}
+            for a in autos:
+                groups.setdefault(re.sub(r"\d+", "#", a.title), []).append(a)
+            for group in groups.values():
+                first = group[0]
+                label = f" ({t(f'pat_{first.patterns[0]}_title')})" if first.patterns else ""
+                what = first.summary or " ".join(first.purpose[:1])
+                if len(group) > 1:
+                    links = ", ".join(self.link(p, a.path, a.title) for a in group)
+                    out.append(f"- **{t('sys_group', n=len(group))}**{label}: {links} – {what}")
+                else:
+                    out.append(f"- {self.link(p, first.path, first.title)}{label} – {what}")
+            out.append("")
+        elif items == []:
+            out += [t("sys_none"), ""]
+        if scripts:
+            out += [t("sys_scripts"), ""]
+            out += [f"- {self.link(p, a.path, a.title)} – {a.summary or ' '.join(a.purpose[:1])}" for a in scripts] + [""]
+        flows = []
+        for card, _ in controls:
+            for sid in card.script_ids:
+                target = self._by_entity.get(sid)
+                if target:
+                    flows.append(t("sys_flow_button", control=card.title or card.type, script=self.link(p, target.path, target.title), what=target.summary or " ".join(target.purpose[:1])))
+        if flows:
+            out += [t("sys_flow"), ""] + [f"- {f}" for f in flows] + [""]
+        return out
+
+    def render_glossary(self) -> None:
+        t = self.t
+        keys = ["entity", "device", "area", "integration", "helper", "automation", "script", "scene", "trigger", "trigger_id", "condition", "action", "mode", "template", "label", "dashboard", "blueprint"]
+        body = [t("glossary_intro"), ""]
+        for key in keys:
+            body += [f"## {t(f'gl_{key}_title')}", "", t(f"gl_{key}_text"), ""]
+        self.add("glossary.md", t("glossary_title"), "glossary", body)
 
     def render_list(self, folder: str, items: list[Analyzed]) -> None:
         p = f"{folder}/index.md"
@@ -506,7 +702,7 @@ class MarkdownRenderer:
             self.add(p, title, "integration", body)
         self.add("integrations/index.md", t("integrations"), "index", index or [t("none")])
 
-    def render_projects(self, items: list[Analyzed]) -> None:
+    def render_projects(self, items: list[Analyzed], dashboards: list[DashboardInfo], dash_matches: dict[str, list[Match]], by_key: dict[tuple[str, str], Analyzed]) -> None:
         t = self.t
         index = []
         for label in sorted(self.s.labels):
@@ -516,19 +712,26 @@ class MarkdownRenderer:
             related = [a for a in items if a not in tagged and a.entities & ents]
             index.append(f"- {self.link('projects/index.md', p, label)} – {len(tagged)} / {len(ents)}")
             body = [t("project_page_intro", name=label), ""]
+            project_dashboards = [d for d in dashboards if label in self._dash_labels.get(d.url_path, [])]
+            story_entities = set(ents)
+            for d in project_dashboards:
+                story_entities |= set(d.entities) & {e for e in d.entities if e.split(".", 1)[0] in HELPER_DOMAINS}
+            for a in tagged + related:
+                story_entities |= {e for e in a.entities if e.split(".", 1)[0] in HELPER_DOMAINS}
+            body += self.story(p, label, story_entities, tagged + related, project_dashboards)
             for heading, group in ((t("automations") + " / " + t("scripts"), tagged), (t("related_automations"), related)):
                 body += [f"## {heading}", ""]
                 body += [f"- {self.link(p, a.path, a.title)}" + (f" – {a.summary}" if a.summary else "")
                          for a in sorted(group, key=lambda x: x.title.lower())] or [t("none")]
                 body.append("")
-            body += [f"## {t('entities')}", ""] + self.entity_table(ents)
+            body += [f"## {t('technical')}", ""] + self.entity_table(ents)
             self.add(p, label, "project", body)
         self.add("projects/index.md", t("projects"), "index", index or [t("none")])
 
     def render_home(self, autos: list[Analyzed], scripts: list[Analyzed], dashboards: list[DashboardInfo]) -> None:
         t = self.t
         p = "index.md"
-        body = [t("home_intro"), "", f"## {t('overview')}", ""]
+        body = [t("home_intro"), "", f"## {t('reading_guide')}", "", t("reading_text"), "", f"## {t('overview')}", ""]
         for folder, count in (
             ("automations", len(autos)),
             ("scripts", len(scripts)),
@@ -538,6 +741,7 @@ class MarkdownRenderer:
             ("projects", len(self.s.labels)),
         ):
             body.append(f"- {self.link(p, f'{folder}/index.md', t(folder))}: {count}")
+        body.append(f"- {self.link(p, 'glossary.md', t('glossary'))}")
         self.pages.append(Page(p, t("home_title"), "home", "\n".join([f"# {t('home_title')}", ""] + body + self.footer())))
 
 
