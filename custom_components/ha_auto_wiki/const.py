@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 DOMAIN = "ha_auto_wiki"
-VERSION = "0.7.0"  # muss mit manifest.json und CHANGELOG.md übereinstimmen (siehe tests/test_version.py)
+VERSION = "0.8.0"  # muss mit manifest.json und CHANGELOG.md übereinstimmen (siehe tests/test_version.py)
 
 CONF_OUTPUT_DIR = "output_dir"
 CONF_LANGUAGE = "language"
 CONF_PANEL = "show_panel"
+CONF_BACKUP_DIR = "backup_dir"
+CONF_READ_ACCESS = "read_access"
 CONF_AI_ENABLED = "ai_enabled"
 CONF_AI_PROVIDER = "ai_provider"
 CONF_AI_API_KEY = "ai_api_key"
@@ -21,6 +23,8 @@ DEFAULT_LANGUAGE = "de"
 SUPPORTED_LANGUAGES = ("de", "en")
 
 DEBOUNCE_SECONDS = 10
+BACKUP_EVERY_DAYS = 7
+BACKUP_KEEP = 8
 
 SERVICE_REBUILD_NOW = "rebuild_now"
 

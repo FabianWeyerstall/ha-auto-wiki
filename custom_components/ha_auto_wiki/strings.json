@@ -8,10 +8,14 @@
           "language": "Wiki language",
           "output_dir": "Output folder (relative to /config)",
           "show_panel": "Show the wiki in the sidebar",
-          "ai_enabled": "Add AI explanations (optional, off by default)"
+          "ai_enabled": "Add AI explanations (optional, off by default)",
+          "read_access": "Let all users read the wiki (read-only, without technical details)",
+          "backup_dir": "Copy folder outside Home Assistant (optional)"
         },
         "data_description": {
-          "output_dir": "For example “wiki”. Must be inside /config."
+          "output_dir": "For example “wiki”. Must be inside /config.",
+          "read_access": "Off by default. When on, the wiki appears in every user's sidebar; only administrators can change anything.",
+          "backup_dir": "Absolute path, e.g. /share/wiki-kopie or a mounted network share /media/nas. A ZIP copy is written weekly, the last 8 are kept."
         }
       },
       "ai": {
@@ -35,7 +39,8 @@
     "error": {
       "invalid_output_dir": "Please enter a sub folder of /config, e.g. “wiki”.",
       "ai_key_required": "An API key is required for Anthropic.",
-      "ai_url_invalid": "Please enter an address starting with http:// or https://."
+      "ai_url_invalid": "Please enter an address starting with http:// or https://.",
+      "invalid_backup_dir": "Please enter an absolute path, e.g. /share/wiki-copy."
     },
     "abort": {
       "already_configured": "Auto Wiki is already set up.",
@@ -50,7 +55,13 @@
           "language": "Wiki language",
           "output_dir": "Output folder (relative to /config)",
           "show_panel": "Show the wiki in the sidebar",
-          "ai_enabled": "Add AI explanations (optional, off by default)"
+          "ai_enabled": "Add AI explanations (optional, off by default)",
+          "read_access": "Let all users read the wiki (read-only, without technical details)",
+          "backup_dir": "Copy folder outside Home Assistant (optional)"
+        },
+        "data_description": {
+          "read_access": "Off by default. When on, the wiki appears in every user's sidebar; only administrators can change anything.",
+          "backup_dir": "Absolute path, e.g. /share/wiki-kopie or a mounted network share /media/nas. A ZIP copy is written weekly, the last 8 are kept."
         }
       },
       "ai": {
@@ -74,7 +85,8 @@
     "error": {
       "invalid_output_dir": "Please enter a sub folder of /config, e.g. “wiki”.",
       "ai_key_required": "An API key is required for Anthropic.",
-      "ai_url_invalid": "Please enter an address starting with http:// or https://."
+      "ai_url_invalid": "Please enter an address starting with http:// or https://.",
+      "invalid_backup_dir": "Please enter an absolute path, e.g. /share/wiki-copy."
     }
   },
   "selector": {
@@ -247,6 +259,10 @@
     "export": {
       "name": "Export wiki",
       "description": "Writes all wiki pages (redacted again) as a ZIP file to /config/ha_auto_wiki_exports/ and returns its path. The last 5 files are kept."
+    },
+    "backup_now": {
+      "name": "Create copy now",
+      "description": "Writes a ZIP copy to the configured copy folder right now."
     }
   }
 }

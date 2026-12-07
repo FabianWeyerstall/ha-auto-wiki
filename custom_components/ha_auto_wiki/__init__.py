@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import re
 import base64
 import hashlib
 import logging
@@ -30,6 +31,10 @@ from .ai import PROVIDER_AI_TASK, PROVIDER_MCP, AiCache, AiError, AiSettings, as
 from .collector import async_collect
 from .mcp_tools import API_ID, WikiLLMApi, async_register_services
 from .const import (
+    BACKUP_EVERY_DAYS,
+    BACKUP_KEEP,
+    CONF_BACKUP_DIR,
+    CONF_READ_ACCESS,
     VERSION,
     CONF_LANGUAGE,
     CONF_OUTPUT_DIR,
@@ -87,6 +92,8 @@ class WikiManager:
         self.language: str = opts.get(CONF_LANGUAGE) or default_language(hass)
         self.output_dir = resolve_output_dir(hass.config.config_dir, opts.get(CONF_OUTPUT_DIR, DEFAULT_OUTPUT_DIR))
         self.show_panel: bool = opts.get(CONF_PANEL, True)
+        self.backup_dir: str = str(opts.get(CONF_BACKUP_DIR) or "").strip()
+        self.read_access: bool = bool(opts.get(CONF_READ_ACCESS, False))
         self.ai = AiSettings.from_options(opts)
         self.ai_cache = AiCache(hass)
         self._ai_task: asyncio.Task | None = None
@@ -163,6 +170,7 @@ class WikiManager:
             page.text = result.pages.get(page.path, page.text)  # inkl. erhaltener Notizen
         self._mark_outdated_notes(pages, placeholders)
         await self._hist_save()
+        await self.async_backup()
         self.pages = pages + custom_pages
         self.graph = graph
         self.unlabeled = unlabeled
@@ -238,7 +246,7 @@ class WikiManager:
         await self._hist_save()
 
     async def _hist_save(self) -> None:
-        keys = ("hashes", "log", "since", "emergency_seeded", "notes_ts", "setup", "version", "emergency_v")
+        keys = ("hashes", "log", "since", "emergency_seeded", "notes_ts", "setup", "version", "emergency_v", "backup")
         await self._hist_store.async_save({k: self.hist[k] for k in keys if k in self.hist})
 
     def _mark_outdated_notes(self, pages: list[Page], placeholders: tuple[str, ...]) -> None:
@@ -300,6 +308,35 @@ class WikiManager:
                 await self.hass.async_add_executor_job(lambda n=new: write_custom_page(base, n, must_exist=True))
                 break
         await self._hist_save()
+
+    async def async_backup(self, *, force: bool = False) -> str | None:
+        """Kopie als ZIP in den frei gewählten Zielordner (z. B. NAS-Freigabe), höchstens alle 7 Tage."""
+        if not self.backup_dir:
+            if force:
+                raise HomeAssistantError("No backup folder is configured (Settings > Devices & services > Auto Wiki > Configure)")
+            return None
+        info = self.hist.get("backup") or {}
+        if not force and info.get("ts") and not info.get("error"):
+            last = dt_util.parse_datetime(info["ts"])
+            if last and (dt_util.now() - last).days < BACKUP_EVERY_DAYS:
+                return None
+        secrets = await self.hass.async_add_executor_job(load_secret_values, self.hass.config.config_dir)
+        redactor = Redactor(secrets)
+        try:
+            path = await self.hass.async_add_executor_job(
+                write_export, self.hass.config.config_dir, str(self.output_dir), redactor.redact, self.backup_dir, BACKUP_KEEP
+            )
+        except OSError as err:
+            message = redactor.redact(f"{type(err).__name__}: {err}")
+            self.hist["backup"] = {"ts": info.get("ts", ""), "error": message}
+            _LOGGER.warning("Kopie des Wikis konnte nicht geschrieben werden: %s", message)
+            await self._hist_save()
+            if force:
+                raise HomeAssistantError(message) from err
+            return None
+        self.hist["backup"] = {"ts": dt_util.now().isoformat(timespec="minutes"), "path": path, "error": ""}
+        await self._hist_save()
+        return path
 
     async def async_export(self, *, to_file: bool) -> Any:
         """Wiki als ZIP: in eine Datei unter /config (Dienst) oder als Bytes (Panel)."""
@@ -543,6 +580,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             raise HomeAssistantError("Auto Wiki is not set up")
         return {"path": await managers[0].async_export(to_file=True)}
 
+    async def _backup_now(call: ServiceCall) -> dict[str, str]:
+        managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]
+        if not managers:
+            raise HomeAssistantError("Auto Wiki is not set up")
+        return {"path": str(await managers[0].async_backup(force=True))}
+
+    hass.services.async_register(DOMAIN, "backup_now", admin_only(hass, _backup_now), schema=vol.Schema({}), supports_response=SupportsResponse.OPTIONAL)
     hass.services.async_register(DOMAIN, "export", admin_only(hass, _export), schema=vol.Schema({}), supports_response=SupportsResponse.OPTIONAL)
     async_register_services(hass)
     websocket_api.async_register_command(hass, ws_get_data)
@@ -570,7 +614,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(manager.debouncer.async_shutdown)
 
     if manager.show_panel:
-        await _async_register_panel(hass, manager.language)
+        await _async_register_panel(hass, manager.language, require_admin=not manager.read_access)
     if manager.ai.enabled and manager.ai.provider == PROVIDER_MCP:
         entry.async_on_unload(llm.async_register_api(hass, WikiLLMApi(hass=hass, id=API_ID, name="Auto Wiki")))
 
@@ -596,7 +640,7 @@ async def _async_update_listener(hass: HomeAssistant, entry: ConfigEntry) -> Non
     await hass.config_entries.async_reload(entry.entry_id)
 
 
-async def _async_register_panel(hass: HomeAssistant, language: str) -> None:
+async def _async_register_panel(hass: HomeAssistant, language: str, *, require_admin: bool = True) -> None:
     flag = f"{DOMAIN}_static_registered"
     if not hass.data.get(flag):
         await hass.http.async_register_static_paths(
@@ -613,7 +657,7 @@ async def _async_register_panel(hass: HomeAssistant, language: str) -> None:
         sidebar_title="Wiki",
         sidebar_icon=PANEL_ICON,
         module_url=f"{PANEL_STATIC_URL}/ha-auto-wiki-panel.js?v={VERSION}-{digest}",
-        require_admin=True,
+        require_admin=require_admin,
         config={"language": language},
     )
 
@@ -780,8 +824,20 @@ async def ws_page_delete(hass: HomeAssistant, connection: Any, msg: dict[str, An
 
     await _run_page_op(hass, connection, msg, op)
 
+_TECH_SECTION_RE = re.compile(r"(?ms)^## (?:Technische Details|Technical details)\s*$.*?(?=^## |\Z)")
+_DETAILS_RE = re.compile(r"(?s)<details>.*?</details>")
+
+
+def _public_page(page: dict[str, Any]) -> dict[str, Any]:
+    """Für Nicht-Admins: ohne Technische Details, YAML und Roh-Konfiguration."""
+    out = dict(page)
+    out["text"] = _DETAILS_RE.sub("", _TECH_SECTION_RE.sub("", page["text"]))
+    out["meta"] = {k: v for k, v in (page.get("meta") or {}).items() if k != "body"}
+    out["link"] = None
+    return out
+
+
 @websocket_api.websocket_command({vol.Required("type"): WS_TYPE_DATA})
-@websocket_api.require_admin
 @callback
 def ws_get_data(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
     """Liefert alle Wiki-Seiten an das Seitenleisten-Panel."""
@@ -790,15 +846,25 @@ def ws_get_data(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
         connection.send_result(msg["id"], {"pages": [], "generated_at": None, "language": "en"})
         return
     manager: WikiManager = managers[0]
+    is_admin = bool(connection.user and connection.user.is_admin)
+    if not is_admin and not manager.read_access:
+        connection.send_error(msg["id"], "unauthorized", "Unauthorized")
+        return
     t = Translator(manager.language)
+    pages = [asdict(p) for p in manager.pages]
+    if not is_admin:
+        pages = [_public_page(p) for p in pages if not p["path"].startswith("technical/")]
+    backup = manager.hist.get("backup") or {}
     connection.send_result(
         msg["id"],
         {
-            "pages": [asdict(p) for p in manager.pages],
+            "is_admin": is_admin,
+            "backup": {"enabled": bool(manager.backup_dir), "ts": backup.get("ts", ""), "error": backup.get("error", "")} if is_admin else {},
+            "pages": pages,
             "version": VERSION,
             "graph": manager.graph,
-            "unlabeled": manager.unlabeled,
-            "setup": manager.hist.get("setup", ""),
+            "unlabeled": manager.unlabeled if is_admin else [],
+            "setup": manager.hist.get("setup", "") if is_admin else "done",
             "labels": sorted(item.name for item in lr.async_get(hass).async_list_labels()),
             "placeholders": {
                 "notes": [TEXTS[lang]["notes_placeholder"] for lang in TEXTS],

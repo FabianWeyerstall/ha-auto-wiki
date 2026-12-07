@@ -26,15 +26,16 @@ def build_zip(base_dir: str, redact: Callable[[str], str]) -> bytes:
     return buf.getvalue()
 
 
-def write_export(config_dir: str, base_dir: str, redact: Callable[[str], str]) -> str:
-    """ZIP nach ``<config>/ha_auto_wiki_exports/wiki-<Datum>.zip`` schreiben, die letzten 5 behalten. Gibt den Pfad zurück."""
-    target_dir = Path(config_dir) / EXPORT_DIR
+def write_export(config_dir: str, base_dir: str, redact: Callable[[str], str], target_dir: str | None = None, keep: int = KEEP) -> str:
+    """ZIP nach ``<config>/ha_auto_wiki_exports/wiki-<Datum>.zip`` (oder ``target_dir``) schreiben, die letzten ``keep`` behalten."""
+    target_dir_path = Path(target_dir) if target_dir else Path(config_dir) / EXPORT_DIR
+    target_dir = target_dir_path
     target_dir.mkdir(parents=True, exist_ok=True)
     target = target_dir / f"wiki-{datetime.now().strftime('%Y-%m-%d_%H%M%S')}.zip"
     data = build_zip(base_dir, redact)
     tmp = target.with_suffix(".tmp")
     tmp.write_bytes(data)
     os.replace(tmp, target)
-    for old in sorted(target_dir.glob("wiki-*.zip"))[:-KEEP]:
+    for old in sorted(target_dir.glob("wiki-*.zip"))[:-keep]:
         old.unlink()
     return str(target)

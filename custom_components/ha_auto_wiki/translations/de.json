@@ -8,10 +8,14 @@
           "language": "Sprache des Wikis",
           "output_dir": "Ausgabeordner (relativ zu /config)",
           "show_panel": "Wiki in der Seitenleiste anzeigen",
-          "ai_enabled": "KI-Erklärungen ergänzen (optional, Standard aus)"
+          "ai_enabled": "KI-Erklärungen ergänzen (optional, Standard aus)",
+          "read_access": "Alle Benutzer dürfen das Wiki lesen (nur lesen, ohne technische Details)",
+          "backup_dir": "Ordner für eine Kopie außerhalb von Home Assistant (optional)"
         },
         "data_description": {
-          "output_dir": "Zum Beispiel „wiki“. Muss innerhalb von /config liegen."
+          "output_dir": "Zum Beispiel „wiki“. Muss innerhalb von /config liegen.",
+          "read_access": "Standardmäßig aus. Wenn an, erscheint das Wiki in der Seitenleiste jedes Benutzers; ändern dürfen nur Administratoren.",
+          "backup_dir": "Absoluter Pfad, z. B. /share/wiki-kopie oder eine eingebundene Netzwerkfreigabe /media/nas. Wöchentlich entsteht eine ZIP-Kopie, die letzten 8 bleiben."
         }
       },
       "ai": {
@@ -35,7 +39,8 @@
     "error": {
       "invalid_output_dir": "Bitte einen Unterordner von /config angeben, z. B. „wiki“.",
       "ai_key_required": "Für Anthropic ist ein API-Schlüssel nötig.",
-      "ai_url_invalid": "Bitte eine Adresse mit http:// oder https:// angeben."
+      "ai_url_invalid": "Bitte eine Adresse mit http:// oder https:// angeben.",
+      "invalid_backup_dir": "Bitte einen absoluten Pfad angeben, z. B. /share/wiki-kopie."
     },
     "abort": {
       "already_configured": "Auto Wiki ist bereits eingerichtet.",
@@ -50,7 +55,13 @@
           "language": "Sprache des Wikis",
           "output_dir": "Ausgabeordner (relativ zu /config)",
           "show_panel": "Wiki in der Seitenleiste anzeigen",
-          "ai_enabled": "KI-Erklärungen ergänzen (optional, Standard aus)"
+          "ai_enabled": "KI-Erklärungen ergänzen (optional, Standard aus)",
+          "read_access": "Alle Benutzer dürfen das Wiki lesen (nur lesen, ohne technische Details)",
+          "backup_dir": "Ordner für eine Kopie außerhalb von Home Assistant (optional)"
+        },
+        "data_description": {
+          "read_access": "Standardmäßig aus. Wenn an, erscheint das Wiki in der Seitenleiste jedes Benutzers; ändern dürfen nur Administratoren.",
+          "backup_dir": "Absoluter Pfad, z. B. /share/wiki-kopie oder eine eingebundene Netzwerkfreigabe /media/nas. Wöchentlich entsteht eine ZIP-Kopie, die letzten 8 bleiben."
         }
       },
       "ai": {
@@ -74,7 +85,8 @@
     "error": {
       "invalid_output_dir": "Bitte einen Unterordner von /config angeben, z. B. „wiki“.",
       "ai_key_required": "Für Anthropic ist ein API-Schlüssel nötig.",
-      "ai_url_invalid": "Bitte eine Adresse mit http:// oder https:// angeben."
+      "ai_url_invalid": "Bitte eine Adresse mit http:// oder https:// angeben.",
+      "invalid_backup_dir": "Bitte einen absoluten Pfad angeben, z. B. /share/wiki-kopie."
     }
   },
   "selector": {
@@ -247,6 +259,10 @@
     "export": {
       "name": "Wiki exportieren",
       "description": "Schreibt alle Wiki-Seiten (nochmals geschwärzt) als ZIP-Datei nach /config/ha_auto_wiki_exports/ und gibt den Pfad zurück. Die letzten 5 Dateien bleiben erhalten."
+    },
+    "backup_now": {
+      "name": "Kopie jetzt erstellen",
+      "description": "Schreibt sofort eine ZIP-Kopie in den eingestellten Kopie-Ordner."
     }
   }
 }

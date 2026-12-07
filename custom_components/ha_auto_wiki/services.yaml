@@ -60,6 +60,8 @@ save_note:
           options: [notes, vision]
 export:
   fields: {}
+backup_now:
+  fields: {}
 set_label:
   fields:
     entity_id:
