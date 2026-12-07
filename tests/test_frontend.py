@@ -139,3 +139,12 @@ def test_sections_can_be_hidden_and_link_lists_become_chips_and_tiles():
     d = json.loads(out)
     assert d["toc"] == [{"id": "zweck", "title": "Zweck", "hidden": False}, {"id": "eigenheiten", "title": "Eigenheiten", "hidden": True}]
     assert d["hid"] and d["chips"] == 1 and d["tiles"] == 2 and d["plain"]
+
+
+def test_section_order_helpers_and_per_kind_prefs():
+    out = _node(r'''
+      const prefs={hidden:["a"],kinds:{automation:{hidden:["b"],order:["c"]}},groups:{},last:""};
+      console.log(JSON.stringify([m.applyOrder(["a","b","c"],["c","x"]),m.moveSection(["a","b","c"],"c",-1),m.moveSection(["a","b"],"a",-1),
+        m.moveBefore(["a","b","c"],"c","a"),
+        m.decoratePage('<h1>T</h1><h2>Eins</h2><p>1</p><h2>Zwei</h2><p>2</p>',{meta:{}},(k)=>k,[],["zwei"]).match(/data-sec="([^"]+)"/g)]))''')
+    assert json.loads(out) == [["c", "a", "b"], ["a", "c", "b"], ["a", "b"], ["c", "a", "b"], ['data-sec="zwei"', 'data-sec="eins"']]

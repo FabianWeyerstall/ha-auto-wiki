@@ -1,0 +1,103 @@
+"""Eigene Wiki-Seiten: anlegen, ändern, löschen, Schutz, Schwärzen, Einbindung."""
+
+from __future__ import annotations
+
+from pathlib import Path
+from unittest.mock import MagicMock
+
+import pytest
+
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import HomeAssistantError
+
+from custom_components.ha_auto_wiki import ws_page_create, ws_page_delete, ws_page_update
+from custom_components.ha_auto_wiki.const import DOMAIN
+from custom_components.ha_auto_wiki.custom_pages import CustomPageError, parse, slugify, unique_path
+
+from .test_notes import _rebuilt
+
+
+async def _create(hass, **data):
+    return await hass.services.async_call(DOMAIN, "create_page", data, blocking=True, return_response=True)
+
+
+def test_slug_and_unique_path(tmp_path: Path):
+    assert slugify("Wärme & Pumpe: Übersicht!") == "waerme-pumpe-uebersicht"
+    assert unique_path(str(tmp_path), "index") == "custom/index-seite.md"
+    (tmp_path / "custom").mkdir()
+    (tmp_path / "custom" / "a.md").write_text("x")
+    assert unique_path(str(tmp_path), "A") == "custom/a-2.md"
+
+
+async def test_create_update_delete_with_protection(hass: HomeAssistant, tmp_path: Path):
+    manager = await _rebuilt(hass, tmp_path)
+    resp = await _create(hass, title="Wechselrichter neu starten", text="Siehe [[Flurlicht]] und [[gibt-es-nicht]].\nPasswort: hunter2xyz",
+                         category="Technik", labels=["BBQ"])
+    path = resp["path"]
+    assert path == "custom/wechselrichter-neu-starten.md"
+    file = tmp_path / "wiki" / path
+    text = file.read_text(encoding="utf-8")
+    assert "hunter2xyz" not in text and parse(text, path).by == "claude"
+    page = next(p for p in manager.pages if p.path == path)
+    assert page.kind == "custom" and "(../automations/flur.md)" in page.text and "_(?)_" in page.text
+    assert page.meta["by"] == "claude" and "hunter2xyz" not in page.meta["body"]
+    assert "custom/index.md" in {p.path for p in manager.pages}
+    # Label ordnet die Seite dem Thema zu
+    topics = next(p for p in manager.pages if p.path == "overview/topics.md").text
+    assert "Eigene Seiten" in topics and "wechselrichter-neu-starten.md" in topics
+    # Rebuild überschreibt die Seite nie
+    file.write_text(file.read_text(encoding="utf-8").replace("Technik", "Technik2"), encoding="utf-8")
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    assert "Technik2" in file.read_text(encoding="utf-8")
+    # Claude darf Seiten ändern, die er angelegt hat
+    await hass.services.async_call(DOMAIN, "update_page", {"path": path, "text": "Neu."}, blocking=True)
+    assert "Neu." in file.read_text(encoding="utf-8")
+    # ... aber keine von Hand geschriebene
+    conn = MagicMock()
+    ws_page_create(hass, conn, {"id": 1, "type": "ha_auto_wiki/page_create", "title": "Von Hand", "text": "Mein Text"})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    hand = conn.send_result.call_args[0][1]["path"]
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(DOMAIN, "update_page", {"path": hand, "text": "xyz abc"}, blocking=True)
+    with pytest.raises(HomeAssistantError):
+        await hass.services.async_call(DOMAIN, "delete_page", {"path": hand}, blocking=True)
+    # Panel (Admin) darf ändern und löschen
+    conn = MagicMock()
+    ws_page_update(hass, conn, {"id": 2, "type": "ha_auto_wiki/page_update", "path": hand, "title": "Von Hand 2", "text": "Geändert"})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert conn.send_result.called and "Geändert" in (tmp_path / "wiki" / hand).read_text(encoding="utf-8")
+    conn = MagicMock()
+    ws_page_delete(hass, conn, {"id": 3, "type": "ha_auto_wiki/page_delete", "path": hand})
+    await hass.async_block_till_done(wait_background_tasks=True)
+    assert not (tmp_path / "wiki" / hand).exists()
+    assert hand not in {p.path for p in manager.pages}
+
+
+async def test_custom_pages_reject_paths_foreign_files_and_oversize(hass: HomeAssistant, tmp_path: Path):
+    await _rebuilt(hass, tmp_path)
+    wiki = tmp_path / "wiki"
+    (wiki / "custom").mkdir(exist_ok=True)
+    (wiki / "custom" / "fremd.md").write_text("# ohne Marker\n", encoding="utf-8")
+    for bad in ("../secrets.yaml", "custom/../../secrets.yaml", "automations/flur.md", "custom/fremd.md", "custom/gibt-es-nicht.md"):
+        conn = MagicMock()
+        ws_page_delete(hass, conn, {"id": 9, "type": "ha_auto_wiki/page_delete", "path": bad})
+        await hass.async_block_till_done(wait_background_tasks=True)
+        assert conn.send_error.called and not conn.send_result.called, bad
+    assert (wiki / "custom" / "fremd.md").exists() and (tmp_path / "secrets.yaml").exists()
+    import voluptuous as vol
+
+    with pytest.raises(vol.Invalid):  # zu langer Titel wird schon vom Schema abgelehnt
+        await _create(hass, title="x" * 200, text="abc")
+    with pytest.raises(CustomPageError):
+        from custom_components.ha_auto_wiki.custom_pages import clean_fields
+        clean_fields("t", "x" * 60000, "", [], lambda t: t)
+
+
+async def test_no_secret_in_any_custom_file_after_rebuild(hass: HomeAssistant, tmp_path: Path):
+    await _rebuilt(hass, tmp_path)
+    await _create(hass, title="Zugang", text="Der Webhook geheimer-hook-4711 und token: abcd1234efgh5678", category="x")
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    for f in (tmp_path / "wiki").rglob("*"):
+        if f.is_file():
+            t = f.read_text(encoding="utf-8")
+            assert "geheimer-hook-4711" not in t and "abcd1234efgh5678" not in t, f

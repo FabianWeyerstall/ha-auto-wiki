@@ -10,7 +10,7 @@ search:
     kind:
       selector:
         select:
-          options: [automation, script, dashboard, project, area, integration]
+          options: [automation, script, dashboard, project, area, integration, custom]
 get_page:
   fields:
     path:
@@ -75,3 +75,50 @@ set_label:
       default: false
       selector:
         boolean:
+create_page:
+  fields:
+    title:
+      required: true
+      example: "Warum der Wechselrichter nachts neu startet"
+      selector:
+        text:
+    text:
+      required: true
+      selector:
+        text:
+          multiline: true
+    category:
+      selector:
+        text:
+    labels:
+      selector:
+        text:
+          multiple: true
+update_page:
+  fields:
+    path:
+      required: true
+      example: "custom/wechselrichter.md"
+      selector:
+        text:
+    title:
+      selector:
+        text:
+    text:
+      selector:
+        text:
+          multiline: true
+    category:
+      selector:
+        text:
+    labels:
+      selector:
+        text:
+          multiple: true
+delete_page:
+  fields:
+    path:
+      required: true
+      example: "custom/wechselrichter.md"
+      selector:
+        text:

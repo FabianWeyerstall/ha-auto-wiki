@@ -43,6 +43,7 @@ class Topic:
     helpers: list[str] = field(default_factory=list)  # Namen
     touches: dict[str, list[str]] = field(default_factory=dict)  # Themen-Key -> gemeinsame Namen
     item_devices: dict[str, set[str]] = field(default_factory=dict)  # Seitenpfad -> Namen der genutzten Geräte
+    custom: list[Any] = field(default_factory=list)  # CustomPage mit passendem Label
     guessed: set[str] = field(default_factory=set)
     guessed_devices: set[str] = field(default_factory=set)  # Geräte, die nur wegen ihres Namens hier stehen  # Seitenpfade, die nur vermutet hier einsortiert sind
 
@@ -73,6 +74,8 @@ class SystemMap:
                 edges.append({"source": tid, "target": node(f"dashboard:{d.url_path}", "dashboard", d.title), "rel": "shows"})
             for area in topic.areas:
                 edges.append({"source": tid, "target": node(f"area:{area}", "area", area), "rel": "located_in"})
+            for cp in topic.custom:
+                edges.append({"source": tid, "target": node(f"page:{cp.path}", "page", cp.title, cp.path), "rel": "documents"})
             for helper in topic.helpers:
                 edges.append({"source": tid, "target": node(f"helper:{helper}", "helper", helper), "rel": "uses"})
             for dev in topic.devices:
@@ -106,7 +109,7 @@ def _item_domain_topic(a: Any, services: set[str]) -> str:
 
 
 def build_system_map(snapshot: Any, items: list[Any], dashboards: list[Any], dash_labels: dict[str, list[str]],
-                     dash_matches: dict[str, list[Any]], services_of: Any, t: Any) -> SystemMap:
+                     dash_matches: dict[str, list[Any]], services_of: Any, t: Any, custom_pages: list[Any] | None = None) -> SystemMap:
     s = snapshot
     topics: dict[str, Topic] = {}
     topic_of: dict[str, str] = {}
@@ -144,6 +147,16 @@ def build_system_map(snapshot: Any, items: list[Any], dashboards: list[Any], das
                                 why=t("ov_why_other") if key == "other" else t("ov_why_domain", kind=t(f"ov_topic_{key}")))
         topics[key].items.append(a)
         topic_of[a.path] = key
+
+    # 2b) Eigene Seiten mit Label: beim gleichnamigen Thema einsortieren, sonst eigenes Thema
+    for cp in custom_pages or []:
+        for label in cp.labels:
+            topic = next((tp for tp in topics.values() if tp.name.lower() == label.lower()), None)
+            if topic is None:
+                key = f"custom-{label}"
+                topic = topics.setdefault(key, Topic(key=key, name=label, origin="custom", confidence="high", why=t("ov_why_custom")))
+            if cp not in topic.custom:
+                topic.custom.append(cp)
 
     # 3) Dashboards: über Labels, sonst über die meisten passenden Automationen
     loose = []
@@ -205,7 +218,7 @@ def build_system_map(snapshot: Any, items: list[Any], dashboards: list[Any], das
             match.guessed_devices.add(dev.name)
         else:
             loose_devices.append((dev.name, dev.area))
-    ordered = sorted(topics.values(), key=lambda x: ({"label": 0, "domain": 1, "other": 2}[x.origin], x.name.lower()))
+    ordered = sorted(topics.values(), key=lambda x: ({"label": 0, "custom": 0, "domain": 1, "other": 2}[x.origin], x.name.lower()))
     return SystemMap(topics=ordered, loose_dashboards=loose, loose_devices=loose_devices, topic_of=topic_of,
                      unlabeled=_unlabeled(s, items, topics, topic_of))
 
@@ -388,6 +401,8 @@ def render_topics(smap: SystemMap, renderer: Any, t: Any, slugify: Any, md_escap
             body += [f"**{t('ov_helpers')}:** " + ", ".join(md_escape(h) for h in topic.helpers[:8]) + more, ""]
         if topic.dashboards:
             body += [f"**{t('dashboards')}:** " + ", ".join(link(p, f"dashboards/{slugify(d.url_path)}.md", d.title) for d in topic.dashboards), ""]
+        if topic.custom:
+            body += [f"**{t('ov_custom_pages')}:** " + ", ".join(link(p, cp.path, cp.title) for cp in topic.custom), ""]
         if topic.items:
             body += [f"**{t('ov_what_happens')}**", ""]
             for a in topic.items[:12]:

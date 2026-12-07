@@ -50,7 +50,7 @@ def _ai_manager(hass: Any) -> WikiManager:
 class SearchTool(llm.Tool):
     name = "wiki_search"
     description = "Search the Home Assistant wiki (automations, scripts, dashboards, projects) by words. Returns paths and titles."
-    parameters = vol.Schema({vol.Required("query"): str, vol.Optional("kind"): vol.In(["automation", "script", "dashboard", "project", "area", "integration"])})
+    parameters = vol.Schema({vol.Required("query"): str, vol.Optional("kind"): vol.In(["automation", "script", "dashboard", "project", "area", "integration", "custom"])})
 
     async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
         manager = _manager(hass)
@@ -138,6 +138,53 @@ class SaveNoteTool(llm.Tool):
         return {"saved": True, "path": args["path"]}
 
 
+class CreatePageTool(llm.Tool):
+    name = "wiki_create_page"
+    description = (
+        "Create a custom wiki page (knowledge that is not captured automatically: quirks, access routes, how-tos). "
+        "It is stored under custom/, never overwritten by the generator and marked as created by Claude. "
+        "Link to other wiki pages with [[Title]] or [[automation.entity_id]]. Optional labels attach it to topics. Do not include secrets."
+    )
+    parameters = vol.Schema({
+        vol.Required("title"): vol.All(str, vol.Length(min=1, max=120)),
+        vol.Required("text"): vol.All(str, vol.Length(min=3, max=50000)),
+        vol.Optional("category"): vol.All(str, vol.Length(max=60)),
+        vol.Optional("labels"): vol.All([vol.All(str, vol.Length(max=40))], vol.Length(max=10)),
+    })
+
+    async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
+        a = tool_input.tool_args
+        path = await _manager(hass).async_create_page(str(a["title"]), str(a["text"]), category=str(a.get("category", "")), labels=a.get("labels"), source="claude")
+        return {"created": True, "path": path}
+
+
+class UpdatePageTool(llm.Tool):
+    name = "wiki_update_page"
+    description = "Change a custom wiki page that Claude created earlier (title, text, category or labels). Pages written by hand are protected."
+    parameters = vol.Schema({
+        vol.Required("path"): str,
+        vol.Optional("title"): vol.All(str, vol.Length(min=1, max=120)),
+        vol.Optional("text"): vol.All(str, vol.Length(min=3, max=50000)),
+        vol.Optional("category"): vol.All(str, vol.Length(max=60)),
+        vol.Optional("labels"): vol.All([vol.All(str, vol.Length(max=40))], vol.Length(max=10)),
+    })
+
+    async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
+        a = tool_input.tool_args
+        await _manager(hass).async_update_page(str(a["path"]), title=a.get("title"), body=a.get("text"), category=a.get("category"), labels=a.get("labels"), source="claude")
+        return {"updated": True, "path": a["path"]}
+
+
+class DeletePageTool(llm.Tool):
+    name = "wiki_delete_page"
+    description = "Delete a custom wiki page that Claude created earlier. Pages written by hand cannot be deleted this way."
+    parameters = vol.Schema({vol.Required("path"): str})
+
+    async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
+        await _manager(hass).async_delete_page(str(tool_input.tool_args["path"]), source="claude")
+        return {"deleted": True, "path": tool_input.tool_args["path"]}
+
+
 class WikiLLMApi(llm.API):
     """Die LLM-API „Auto Wiki“."""
 
@@ -150,7 +197,7 @@ class WikiLLMApi(llm.API):
             f"For the page overview/big-picture.md (kind overview) write instead: {OVERVIEW_PROMPT[language]}"
         )
         return llm.APIInstance(api=self, api_prompt=prompt, llm_context=llm_context,
-                               tools=[SearchTool(), GetPageTool(), PendingTool(), SaveExplanationTool(), SaveNoteTool()])
+                               tools=[SearchTool(), GetPageTool(), PendingTool(), SaveExplanationTool(), SaveNoteTool(), CreatePageTool(), UpdatePageTool(), DeletePageTool()])
 
 
 # ---------------------------------------------------------------- Dienste (für ha-mcp & Co.)
@@ -160,6 +207,9 @@ SERVICE_TOOLS: dict[str, type[llm.Tool]] = {
     "pending_explanations": PendingTool,
     "save_explanation": SaveExplanationTool,
     "save_note": SaveNoteTool,
+    "create_page": CreatePageTool,
+    "update_page": UpdatePageTool,
+    "delete_page": DeletePageTool,
 }
 
 
@@ -178,5 +228,5 @@ def async_register_services(hass: Any) -> None:
 
     for name, tool_cls in SERVICE_TOOLS.items():
         tool, handler = make(tool_cls)
-        response = SupportsResponse.OPTIONAL if name in ("save_explanation", "save_note") else SupportsResponse.ONLY
+        response = SupportsResponse.ONLY if name in ("search", "get_page", "pending_explanations") else SupportsResponse.OPTIONAL
         hass.services.async_register(DOMAIN, name, handler, schema=tool.parameters, supports_response=response)

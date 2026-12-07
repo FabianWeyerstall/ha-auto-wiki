@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "ha_auto_wiki"
-VERSION = "0.2.6"  # muss mit manifest.json und CHANGELOG.md übereinstimmen (siehe tests/test_version.py)
+VERSION = "0.3.0"  # muss mit manifest.json und CHANGELOG.md übereinstimmen (siehe tests/test_version.py)
 
 CONF_OUTPUT_DIR = "output_dir"
 CONF_LANGUAGE = "language"
@@ -30,6 +30,9 @@ PANEL_STATIC_URL = "/ha_auto_wiki_static"
 PANEL_ICON = "mdi:book-open-page-variant"
 
 WS_TYPE_DATA = f"{DOMAIN}/data"
+
+CUSTOM_DIR = "custom"  # selbst angelegte Seiten, werden nie automatisch überschrieben oder gelöscht
+CUSTOM_MARKER = "<!-- ha_auto_wiki: custom page - edited by hand, never regenerated -->"
 
 # Events, nach denen das Wiki (entprellt) neu gebaut wird.
 REBUILD_EVENTS = (

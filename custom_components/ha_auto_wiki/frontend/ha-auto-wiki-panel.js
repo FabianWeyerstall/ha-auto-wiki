@@ -18,6 +18,12 @@ const UI = {
     index: "Übersichten",
     overview: "Zusammenhänge",
     glossary: "Glossar",
+    custom: "Eigene Seiten", k_page: "Eigene Seite",
+    cp_new: "Neue Seite", cp_edit: "Seite bearbeiten", cp_hint: "Für Wissen, das nirgends automatisch erfasst wird: Eigenheiten, Zugangswege, Anleitungen. Schreibe in Markdown. Verweise auf andere Wiki-Seiten schreibst du als [[Titel]]. Passwörter bitte nicht eintragen, sie werden beim Speichern geschwärzt, soweit erkennbar.",
+    cp_title_label: "Titel", cp_category: "Kategorie (optional)", cp_labels: "Themen-Labels, durch Komma getrennt (optional)", cp_text: "Text (Markdown)",
+    cp_save: "Speichern", cp_cancel: "Abbrechen", cp_delete: "Seite löschen", cp_delete_confirm: "Wirklich löschen? Das lässt sich nicht rückgängig machen.",
+    cp_title_missing: "Bitte einen Titel eingeben.", cp_none: "Noch keine eigenen Seiten.",
+    view_kind_hint: "Gilt für alle Seiten dieses Typs. Mit ‹ › ordnest du die Abschnitte um, du kannst sie auch ziehen.", move_left: "Nach vorne", move_right: "Nach hinten",
     rebuild: "Neu erzeugen",
     rebuilding: "Wird erzeugt …",
     empty: "Noch keine Seiten. Das Wiki wird kurz nach dem Start erzeugt.",
@@ -91,6 +97,12 @@ const UI = {
     index: "Overviews",
     overview: "How it fits together",
     glossary: "Glossary",
+    custom: "Custom pages", k_page: "Custom page",
+    cp_new: "New page", cp_edit: "Edit page", cp_hint: "For knowledge that is not captured automatically: quirks, access routes, how-tos. Write Markdown. Link to other wiki pages with [[Title]]. Please do not enter passwords; they are redacted on save where recognisable.",
+    cp_title_label: "Title", cp_category: "Category (optional)", cp_labels: "Topic labels, comma separated (optional)", cp_text: "Text (Markdown)",
+    cp_save: "Save", cp_cancel: "Cancel", cp_delete: "Delete page", cp_delete_confirm: "Really delete? This cannot be undone.",
+    cp_title_missing: "Please enter a title.", cp_none: "No custom pages yet.",
+    view_kind_hint: "Applies to all pages of this type. Use ‹ › to reorder sections, or drag them.", move_left: "Move forward", move_right: "Move back",
     rebuild: "Rebuild",
     rebuilding: "Rebuilding …",
     empty: "No pages yet. The wiki is generated shortly after startup.",
@@ -152,7 +164,7 @@ const UI = {
   },
 };
 
-const KINDS = ["overview", "automation", "script", "dashboard", "project", "area", "integration", "glossary", "index"];
+const KINDS = ["overview", "automation", "script", "dashboard", "project", "area", "integration", "glossary", "custom", "index"];
 
 // Dieselben mdi-Icons wie in Home Assistant.
 const ICONS = {
@@ -163,6 +175,7 @@ const ICONS = {
   area: "mdi:sofa",
   integration: "mdi:puzzle",
   glossary: "mdi:book-alphabet",
+  custom: "mdi:note-edit",
   index: "mdi:format-list-bulleted",
   overview: "mdi:sitemap",
   home: "mdi:book-open-page-variant",
@@ -200,10 +213,16 @@ const PREFS_KEY = "ha_auto_wiki_prefs";
 function loadPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
-    return { hidden: Array.isArray(p.hidden) ? p.hidden : [], groups: p.groups && typeof p.groups === "object" ? p.groups : {}, last: typeof p.last === "string" ? p.last : "" };
+    return { hidden: Array.isArray(p.hidden) ? p.hidden : [], kinds: p.kinds && typeof p.kinds === "object" ? p.kinds : {}, groups: p.groups && typeof p.groups === "object" ? p.groups : {}, last: typeof p.last === "string" ? p.last : "" };
   } catch (e) {
-    return { hidden: [], groups: {}, last: "" };
+    return { hidden: [], kinds: {}, groups: {}, last: "" };
   }
+}
+
+// Einstellungen je Seitentyp (Abschnitte ausblenden, Reihenfolge); alte globale Liste dient als Vorgabe.
+function kindPrefs(prefs, kind) {
+  const k = (prefs.kinds && prefs.kinds[kind]) || {};
+  return { hidden: Array.isArray(k.hidden) ? k.hidden : prefs.hidden || [], order: Array.isArray(k.order) ? k.order : [] };
 }
 
 function renderMarkdown(md) {
@@ -362,8 +381,9 @@ function buildTree(pages, graph) {
   const more = ["area", "integration", "dashboard", "glossary"]
     .map((kind) => ({ kind, items: pages.filter((p) => p.kind === kind).map((p) => ({ path: p.path, title: p.title, kind })).sort((a, b) => a.title.localeCompare(b.title)) }))
     .filter((g) => g.items.length);
-  const tech = pages.filter((p) => p.kind === "index" && p.path !== "index.md").map((p) => ({ path: p.path, title: p.title, kind: p.kind }));
-  return { home, topics, more, tech, used };
+  const custom = pages.filter((p) => p.kind === "custom").map((p) => ({ path: p.path, title: p.title, kind: "custom", category: (p.meta && p.meta.category) || "" })).sort((a, b) => a.title.localeCompare(b.title));
+  const tech = pages.filter((p) => p.kind === "index" && p.path !== "index.md" && p.path !== "custom/index.md").map((p) => ({ path: p.path, title: p.title, kind: p.kind }));
+  return { home, topics, more, tech, custom, used };
 }
 
 // Ziel von „Wiki-Seite öffnen“ im Diagramm: Thema → eigene Themenseite (sonst dessen Abschnitt in der Landkarte),
@@ -384,7 +404,27 @@ function isTopicNav(path) {
 
 // Jeder Abschnitt (Überschrift, Kurzfassung, eingeklappter Teil) wird zu <section class="sec"> mit Kennung,
 // damit man ihn ausblenden kann. Alles vor dem ersten Abschnitt (Titel, Chips) bleibt immer sichtbar.
-function wrapSections(html, hidden) {
+// Reihenfolge der Abschnitte: gespeicherte Kennungen zuerst, der Rest in Originalreihenfolge.
+function applyOrder(ids, order) {
+  const known = (order || []).filter((x) => ids.includes(x));
+  return [...known, ...ids.filter((x) => !known.includes(x))];
+}
+function moveSection(ids, id, delta) {
+  const arr = [...ids];
+  const i = arr.indexOf(id);
+  const j = i + delta;
+  if (i < 0 || j < 0 || j >= arr.length) return arr;
+  [arr[i], arr[j]] = [arr[j], arr[i]];
+  return arr;
+}
+function moveBefore(ids, from, to) {
+  if (from === to || !ids.includes(from) || !ids.includes(to)) return [...ids];
+  const arr = ids.filter((x) => x !== from);
+  arr.splice(arr.indexOf(to), 0, from);
+  return arr;
+}
+
+function wrapSections(html, hidden, order) {
   const hide = new Set(hidden || []);
   const parts = html.split(/(?=<h2>|<div class="sumcard">|<details class="fold">)/);
   const strip = (x) => x.replace(/<[^>]+>/g, "").trim();
@@ -396,6 +436,16 @@ function wrapSections(html, hidden) {
     if (!part) continue;
     merged.push(part);
   }
+  const meta = merged.map((part) => {
+    const h = part.match(/^<h2>([\s\S]*?)<\/h2>/);
+    const f = part.match(/^<details class="fold"><summary>([\s\S]*?)<\/summary>/);
+    const title = h ? strip(h[1]) : f ? strip(f[1]) : strip((part.match(/<b>([\s\S]*?)<\/b>/) || [, ""])[1]);
+    return { part, title, id: slug(title) };
+  });
+  const rank = applyOrder(meta.map((m) => m.id), order);
+  const sorted = rank.map((id) => meta.find((m) => m.id === id));
+  merged.length = 0;
+  for (const m of sorted) merged.push(m.part);
   for (const part of merged) {
     let title = "";
     let id = "";
@@ -419,7 +469,7 @@ function sectionToc(html) {
 }
 
 // Seitenkopf-Chips, Kurzfassung als Karte, Ablauf-Kacheln, Technik eingeklappt.
-function decoratePage(html, page, t, hidden = []) {
+function decoratePage(html, page, t, hidden = [], order = []) {
   const meta = (page && page.meta) || {};
   let out = html;
   const chips = [];
@@ -442,7 +492,7 @@ function decoratePage(html, page, t, hidden = []) {
     out = out.replace(/<p>(?:Status|State)\b[^<]*<\/p>/, "").replace(/<p><strong>(?:Labels?)\b[\s\S]*?<\/p>/, "");
     out = out.replace(/<\/h1>/, `</h1><div class="chiprow">${chips.join("")}</div>`);
   }
-  return wrapSections(out, hidden);
+  return wrapSections(out, hidden, order);
 }
 
 // Nachbarn eines Themas für den kleinen lokalen Graphen.
@@ -516,9 +566,9 @@ function editableText(text, section, placeholders) {
 }
 
 // ---------------------------------------------------------------- Diagramm
-const NODE_KINDS = ["topic", "automation", "script", "dashboard", "device", "helper", "area"];
-const DEFAULT_KINDS = ["topic", "automation", "script", "dashboard", "device"];
-const NODE_SIZE = { topic: 16, automation: 7, script: 8, dashboard: 10, device: 8, helper: 6, area: 9 };
+const NODE_KINDS = ["topic", "automation", "script", "dashboard", "device", "helper", "area", "page"];
+const DEFAULT_KINDS = ["topic", "automation", "script", "dashboard", "device", "page"];
+const NODE_SIZE = { topic: 16, automation: 7, script: 8, dashboard: 10, device: 8, helper: 6, area: 9, page: 8 };
 const NODE_COLOR = {
   topic: "var(--primary-color)",
   automation: "var(--info-color, #039be5)",
@@ -527,6 +577,7 @@ const NODE_COLOR = {
   device: "var(--secondary-text-color)",
   helper: "var(--disabled-text-color, #9e9e9e)",
   area: "var(--state-icon-color, #44739e)",
+  page: "var(--accent-color, #ff9800)",
 };
 
 function visibleGraph(graph, kinds) {
@@ -704,6 +755,8 @@ const STYLE = `
   .tocsel { margin:0 0 8px; } .tocsel select { width:100%; height:40px; border-radius:8px; border:1px solid var(--divider-color); background:var(--card-background-color); color:var(--primary-text-color); padding:0 8px; font:inherit; }
   .tree { list-style:none; margin:0; padding:0; font-size:14px; }
   .tree li { margin:0; }
+  .tree .catlabel { margin:6px 12px 2px; font-size:11px; text-transform:uppercase; letter-spacing:.6px; color:var(--secondary-text-color); }
+  .tree .row.newpage { color:var(--primary-color); font-weight:500; }
   .tree .grp { margin:2px 0 6px; list-style:none; }
   .tree .gbody { list-style:none; margin:0; padding:0; }
   .tree .gbody[hidden] { display:none; }
@@ -716,6 +769,14 @@ const STYLE = `
   .tree .row.active { font-weight:600; box-shadow:inset 3px 0 0 var(--primary-color); }
   .viewbar { margin:0 0 8px; padding:10px 14px; border-radius:12px; background:var(--card-background-color); border:1px solid var(--divider-color); }
   .viewbar p { margin:0 0 8px; font-size:13px; color:var(--secondary-text-color); }
+  .vlist { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .vitem { display:inline-flex; align-items:center; gap:2px; cursor:grab; }
+  .vmove { width:24px; height:28px; border:none; background:transparent; color:var(--secondary-text-color); cursor:pointer; font-size:16px; }
+  .vmove:hover { color:var(--primary-color); }
+  .pe-l { display:block; margin:10px 0; font-size:13px; color:var(--secondary-text-color); }
+  .pe-in { display:block; width:100%; height:40px; margin-top:4px; padding:0 10px; border:1px solid var(--divider-color); border-radius:8px; background:var(--card-background-color); color:var(--primary-text-color); font:inherit; font-size:15px; }
+  .pageeditor textarea.note { width:100%; margin-top:4px; }
+  .btn.danger { color:var(--error-color, #db4437); border-color:var(--error-color, #db4437); }
   .vchip { border:1px solid var(--divider-color); border-radius:16px; padding:4px 12px; background:var(--card-background-color); color:var(--primary-text-color); font:inherit; font-size:13px; cursor:pointer; }
   .vchip[aria-pressed="true"] { background:color-mix(in srgb, var(--primary-color) 16%, transparent); border-color:var(--primary-color); color:var(--primary-color); }
   .vchip.reset { border-style:dashed; }
@@ -1085,18 +1146,58 @@ class HaAutoWikiPanel extends Base {
       const a = e.target.closest("a.chip-s[data-anchor]");
       if (a) this._scrollTo("#page", a.dataset.anchor);
     });
+    on("#page", "click", (e) => {
+      if (e.target.closest("[data-pe-save]")) this._savePage();
+      else if (e.target.closest("[data-pe-cancel]")) {
+        this._pageEdit = null;
+        this._renderPage();
+      } else if (e.target.closest("[data-pe-delete]")) this._deletePage();
+    });
+    on("#page", "input", (e) => this._pageEditInput(e.target));
     on("#viewbar", "click", (e) => {
+      const page = this._byPath.get(this._current);
+      if (!page) return;
+      const kp = kindPrefs(this._prefs, page.kind);
+      const mv = e.target.closest("button.vmove");
+      if (mv) {
+        const id = mv.closest(".vitem").dataset.sec;
+        this._setKindPrefs(page.kind, { order: moveSection(applyOrder(this._viewIds || [], kp.order), id, Number(mv.dataset.move)) });
+        return;
+      }
       const chip = e.target.closest("button.vchip");
       if (!chip) return;
-      if (chip.dataset.reset !== undefined) this._prefs.hidden = [];
-      else {
-        const id = chip.dataset.sec;
-        this._prefs.hidden = this._prefs.hidden.includes(id) ? this._prefs.hidden.filter((x) => x !== id) : [...this._prefs.hidden, id];
+      if (chip.dataset.reset !== undefined) {
+        this._setKindPrefs(page.kind, { hidden: [], order: [] });
+        return;
       }
-      this._savePrefs();
-      this._renderPage();
+      const id = chip.dataset.sec;
+      this._setKindPrefs(page.kind, { hidden: kp.hidden.includes(id) ? kp.hidden.filter((x) => x !== id) : [...kp.hidden, id] });
+    });
+    on("#viewbar", "dragstart", (e) => {
+      const it = e.target.closest(".vitem");
+      if (it) {
+        this._dragSec = it.dataset.sec;
+        e.dataTransfer?.setData("text/plain", it.dataset.sec);
+      }
+    });
+    on("#viewbar", "dragover", (e) => {
+      if (e.target.closest(".vitem")) e.preventDefault();
+    });
+    on("#viewbar", "drop", (e) => {
+      const it = e.target.closest(".vitem");
+      const page = this._byPath.get(this._current);
+      if (!it || !page || !this._dragSec) return;
+      e.preventDefault();
+      const kp = kindPrefs(this._prefs, page.kind);
+      this._setKindPrefs(page.kind, { order: moveBefore(applyOrder(this._viewIds || [], kp.order), this._dragSec, it.dataset.sec) });
+      this._dragSec = null;
     });
     on("#actions", "click", (e) => {
+      const pe = e.target.closest("[data-pageedit]");
+      if (pe) {
+        this._editPage(pe.dataset.pageedit);
+        return;
+      }
       if (e.target.closest("[data-viewtoggle]")) {
         this._viewOpen = !this._viewOpen;
         this._renderPage();
@@ -1224,6 +1325,7 @@ class HaAutoWikiPanel extends Base {
     }
     if (!this._byPath.has(path)) return;
     if (this._edit && this._edit.path !== path) this._edit = null;
+    if (this._pageEdit && !this._pageEdit.busy) this._pageEdit = null;
     this._current = path;
     this._prefs.last = path;
     this._savePrefs();
@@ -1280,6 +1382,7 @@ class HaAutoWikiPanel extends Base {
       if (editableText(page.text, section, ph) === null) continue;
       out.push(`<button class="btn" data-edit="${section}" data-path="${esc(page.path)}">${this._icon("mdi:pencil")}${esc(this.t("edit_" + section))}</button>`);
     }
+    if (page.kind === "custom" && page.meta) out.push(`<button class="btn" data-pageedit="${esc(page.path)}">${this._icon("mdi:pencil")}${esc(this.t("cp_edit"))}</button>`);
     if (page.kind !== "index" || page.path !== "index.md") out.push(`<button class="btn" data-viewtoggle aria-pressed="${!!this._viewOpen}">${this._icon("mdi:tune")}${esc(this.t("view_btn"))}</button>`);
     return out.join("");
   }
@@ -1365,6 +1468,128 @@ class HaAutoWikiPanel extends Base {
     );
   }
 
+  // ---- Eigene Seiten: anlegen, bearbeiten, löschen
+  _newPage() {
+    this._edit = null;
+    this._pageEdit = { mode: "new", path: "", title: "", category: "", labels: "", text: "", busy: false, error: null, confirm: false, filled: false };
+    this._openEditorView();
+  }
+
+  _editPage(path) {
+    const page = this._byPath.get(path);
+    if (!page || page.kind !== "custom" || !page.meta) return;
+    this._edit = null;
+    this._pageEdit = {
+      mode: "edit", path, title: page.meta.title || page.title, category: page.meta.category || "", labels: (page.meta.labels || []).join(", "),
+      text: page.meta.body || "", busy: false, error: null, confirm: false, filled: false,
+    };
+    this._openEditorView();
+  }
+
+  _openEditorView() {
+    if (this._tab !== "overview") this._setTab("overview");
+    this._view = "page";
+    this._renderPage();
+    this._updateToolbar();
+  }
+
+  _pageEditorHtml() {
+    const e = this._pageEdit;
+    const cats = [...new Set(this._pages.filter((p) => p.kind === "custom" && p.meta && p.meta.category).map((p) => p.meta.category))];
+    const labels = (this._data && this._data.labels) || [];
+    return `<div class="editor pageeditor"><h2>${esc(this.t(e.mode === "new" ? "cp_new" : "cp_edit"))}</h2>
+      <p class="hint">${esc(this.t("cp_hint"))}</p>
+      ${e.error ? `<ha-alert alert-type="error" title="${esc(this.t("save_failed"))}">${esc(e.error)}</ha-alert>` : ""}
+      <label class="pe-l">${esc(this.t("cp_title_label"))}<input id="pe-title" class="pe-in" maxlength="120" autocomplete="off"></label>
+      <label class="pe-l">${esc(this.t("cp_category"))}<input id="pe-cat" class="pe-in" maxlength="60" list="pe-cats" autocomplete="off"></label>
+      <datalist id="pe-cats">${cats.map((c) => `<option value="${esc(c)}"></option>`).join("")}</datalist>
+      <label class="pe-l">${esc(this.t("cp_labels"))}<input id="pe-labels" class="pe-in" list="pe-lbls" autocomplete="off"></label>
+      <datalist id="pe-lbls">${labels.map((c) => `<option value="${esc(c)}"></option>`).join("")}</datalist>
+      <label class="pe-l">${esc(this.t("cp_text"))}<textarea id="pe-text" class="note" rows="16"></textarea></label>
+      <div class="actions">
+        <button class="btn primary" data-pe-save ${e.busy ? "disabled" : ""}>${esc(this.t(e.busy ? "saving" : "cp_save"))}</button>
+        <button class="btn" data-pe-cancel ${e.busy ? "disabled" : ""}>${esc(this.t("cp_cancel"))}</button>
+        ${e.mode === "edit" ? `<button class="btn danger" data-pe-delete ${e.busy ? "disabled" : ""}>${esc(this.t(e.confirm ? "cp_delete_confirm" : "cp_delete"))}</button>` : ""}
+      </div></div>`;
+  }
+
+  _fillPageEditor() {
+    const e = this._pageEdit;
+    if (!e || e.filled) return;
+    const set = (id, v) => {
+      const el = this.shadowRoot.querySelector(id);
+      if (el) el.value = v;
+    };
+    set("#pe-title", e.title);
+    set("#pe-cat", e.category);
+    set("#pe-labels", e.labels);
+    set("#pe-text", e.text);
+    e.filled = true;
+    if (e.mode === "new") this.shadowRoot.querySelector("#pe-title")?.focus?.();
+  }
+
+  _pageEditInput(target) {
+    const e = this._pageEdit;
+    if (!e) return;
+    const map = { "pe-title": "title", "pe-cat": "category", "pe-labels": "labels", "pe-text": "text" };
+    if (map[target.id]) e[map[target.id]] = target.value;
+  }
+
+  async _savePage() {
+    const e = this._pageEdit;
+    if (!e || e.busy) return;
+    if (!e.title.trim()) {
+      e.error = this.t("cp_title_missing");
+      e.filled = false;
+      this._renderPage();
+      return;
+    }
+    e.busy = true;
+    e.error = null;
+    e.filled = false;
+    this._renderPage();
+    const labels = e.labels.split(",").map((x) => x.trim()).filter(Boolean);
+    try {
+      const base = { category: e.category.trim(), labels, text: e.text, title: e.title.trim() };
+      const res = await this._hass.callWS(e.mode === "new" ? { type: "ha_auto_wiki/page_create", ...base } : { type: "ha_auto_wiki/page_update", path: e.path, ...base });
+      this._pageEdit = null;
+      await this._load();
+      this._open(res.path);
+    } catch (err) {
+      e.busy = false;
+      e.error = String(err?.message || err?.code || err);
+      e.filled = false;
+      this._renderPage();
+    }
+  }
+
+  async _deletePage() {
+    const e = this._pageEdit;
+    if (!e || e.busy || e.mode !== "edit") return;
+    if (!e.confirm) {
+      e.confirm = true;
+      e.filled = false;
+      this._renderPage();
+      return;
+    }
+    e.busy = true;
+    e.filled = false;
+    this._renderPage();
+    try {
+      await this._hass.callWS({ type: "ha_auto_wiki/page_delete", path: e.path });
+      this._pageEdit = null;
+      this._current = HOME_PAGE;
+      await this._load();
+      this._open(this._byPath.has("custom/index.md") ? "custom/index.md" : HOME_PAGE);
+    } catch (err) {
+      e.busy = false;
+      e.confirm = false;
+      e.error = String(err?.message || err?.code || err);
+      e.filled = false;
+      this._renderPage();
+    }
+  }
+
   _savePrefs() {
     try {
       localStorage.setItem(PREFS_KEY, JSON.stringify(this._prefs));
@@ -1379,10 +1604,25 @@ class HaAutoWikiPanel extends Base {
       bar.hidden = true;
       return;
     }
+    const kp = kindPrefs(this._prefs, page.kind);
+    const movable = items.filter((x) => x.id !== "verbindungen" && x.id !== "connections");
     bar.hidden = false;
-    bar.innerHTML = `<p>${esc(this.t("view_hint"))}</p><div class="lchips">${items
-      .map((i) => `<button class="vchip" data-sec="${esc(i.id)}" aria-pressed="${!this._prefs.hidden.includes(i.id)}">${esc(i.title)}</button>`)
+    bar.innerHTML = `<p>${esc(this.t("view_hint"))} ${esc(this.t("view_kind_hint"))}</p><div class="vlist">${movable
+      .map(
+        (x) => `<span class="vitem" draggable="true" data-sec="${esc(x.id)}">
+          <button class="vmove" data-move="-1" title="${esc(this.t("move_left"))}" aria-label="${esc(this.t("move_left"))}">‹</button>
+          <button class="vchip" data-sec="${esc(x.id)}" aria-pressed="${!kp.hidden.includes(x.id)}">${esc(x.title)}</button>
+          <button class="vmove" data-move="1" title="${esc(this.t("move_right"))}" aria-label="${esc(this.t("move_right"))}">›</button></span>`
+      )
       .join("")}<button class="vchip reset" data-reset>${esc(this.t("view_reset"))}</button></div>`;
+    this._viewIds = movable.map((x) => x.id);
+  }
+
+  _setKindPrefs(kind, patch) {
+    const cur = kindPrefs(this._prefs, kind);
+    this._prefs.kinds = { ...this._prefs.kinds, [kind]: { ...cur, ...patch } };
+    this._savePrefs();
+    this._renderPage();
   }
 
   _renderTree() {
@@ -1413,6 +1653,16 @@ class HaAutoWikiPanel extends Base {
       }
       html += group("topics", ICONS.project, this.t("tree_topics"), body, tree.topics.some(curKids), true);
     }
+    {
+      let body = `<li><div class="row newpage" data-newpage>${this._icon("mdi:plus")}<span class="grow">${esc(this.t("cp_new"))}</span></div></li>`;
+      let lastCat = null;
+      for (const it of tree.custom) {
+        if (it.category !== lastCat && it.category) body += `<li class="catlabel">${esc(it.category)}</li>`;
+        lastCat = it.category;
+        body += row(it, iconFor("custom"));
+      }
+      html += group("custom", ICONS.custom, this.t("custom"), body, tree.custom.some((it) => it.path === cur), tree.custom.length > 0);
+    }
     for (const g of tree.more) {
       html += group(g.kind, ICONS[g.kind], this.t(g.kind), g.items.map((it) => row(it)).join(""), g.items.some((it) => it.path === cur), false);
     }
@@ -1425,6 +1675,7 @@ class HaAutoWikiPanel extends Base {
       else this._open_topics.add(id);
       this._renderTree();
     };
+    list.querySelector("[data-newpage]")?.addEventListener("click", () => this._newPage());
     list.querySelectorAll(".ghead").forEach((el) =>
       el.addEventListener("click", () => {
         const id = el.dataset.group;
@@ -1472,9 +1723,18 @@ class HaAutoWikiPanel extends Base {
 
   _renderPage() {
     const page = this._byPath.get(this._current) || this._byPath.get(HOME_PAGE) || this._byPath.get("index.md");
+    if (this._pageEdit) {
+      this.$("#page").innerHTML = this._pageEditorHtml();
+      this.$("#actions").style.display = "none";
+      this._renderToc([]);
+      this._renderViewbar(null, []);
+      this._fillPageEditor();
+      return;
+    }
     const editing = this._edit && page && this._edit.path === page.path;
     const rawHtml = this._articleHtml(page);
-    const html = editing ? rawHtml : decoratePage(rawHtml, page, (k) => this.t(k), this._prefs.hidden);
+    const kp = page ? kindPrefs(this._prefs, page.kind) : { hidden: [], order: [] };
+    const html = editing ? rawHtml : decoratePage(rawHtml, page, (k) => this.t(k), kp.hidden, kp.order);
     this.$("#page").innerHTML = html;
     this._renderLocalGraph(page);
     const secs = editing ? [] : sectionToc(this.$("#page").innerHTML);
@@ -1531,7 +1791,7 @@ class HaAutoWikiPanel extends Base {
     card.className = "sec";
     card.dataset.sec = slug(this.t("local_graph"));
     card.dataset.title = this.t("local_graph");
-    card.hidden = this._prefs.hidden.includes(card.dataset.sec);
+    card.hidden = kindPrefs(this._prefs, page.kind).hidden.includes(card.dataset.sec);
     const inner = document.createElement("div");
     inner.className = "lgraph";
     inner.innerHTML = `<h2>${esc(this.t("local_graph"))}</h2>${svg}`;
@@ -1899,5 +2159,5 @@ if (typeof customElements !== "undefined") {
   customElements.define("ha-auto-wiki-panel", HaAutoWikiPanel);
 }
 if (typeof module !== "undefined") {
-  module.exports = { buildTree, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
+  module.exports = { buildTree, applyOrder, moveSection, moveBefore, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
 }
