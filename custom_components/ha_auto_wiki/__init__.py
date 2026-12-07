@@ -50,7 +50,7 @@ from .history import HISTORY_KEY, HISTORY_VERSION, diff, fingerprint, merge_log
 from .i18n import TEXTS, Translator
 from .renderer_markdown import MarkdownRenderer, Page
 from .custom_pages import CustomPage, CustomPageError, clean_fields, delete_custom_page, load_custom_pages, unique_path, write_custom_page
-from .storage import NoteError, Redactor, load_secret_values, save_note_file, write_pages
+from .storage import NoteError, Redactor, has_real_notes, load_secret_values, save_note_file, write_pages
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -136,8 +136,6 @@ class WikiManager:
         pages, ai_inputs, graph, unlabeled = await hass.async_add_executor_job(
             _render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None, custom, self.hist
         )
-        await self._hist_store.async_save({"hashes": self.hist["new_hashes"], "log": self.hist["log"], "since": self.hist["since"],
-                                           "emergency_seeded": self.hist.get("emergency_seeded", False)})
         self.hist["hashes"] = self.hist["new_hashes"]
         custom_pages = [p for p in pages if p.kind == "custom"]
         pages = [p for p in pages if p.kind != "custom"]  # eigene Seiten schreibt der Generator nie
@@ -149,6 +147,8 @@ class WikiManager:
         )
         for page in pages:
             page.text = result.pages.get(page.path, page.text)  # inkl. erhaltener Notizen
+        self._mark_outdated_notes(pages, placeholders)
+        await self._hist_save()
         self.pages = pages + custom_pages
         self.graph = graph
         self.unlabeled = unlabeled
@@ -195,6 +195,37 @@ class WikiManager:
         self.ai_cache.set(path, entry[1], Redactor(self._secrets).redact(text), clean_model, dt_util.now().strftime("%Y-%m-%d"))
         await self.ai_cache.async_save()
         self.schedule()
+
+    async def _hist_save(self) -> None:
+        keys = ("hashes", "log", "since", "emergency_seeded", "notes_ts", "setup")
+        await self._hist_store.async_save({k: self.hist[k] for k in keys if k in self.hist})
+
+    def _mark_outdated_notes(self, pages: list[Page], placeholders: tuple[str, ...]) -> None:
+        """„Notiz prüfen?“: Seite hat sich geändert, nachdem die Notiz zuletzt bestätigt oder gespeichert wurde."""
+        now = dt_util.now().strftime("%Y-%m-%d %H:%M")
+        notes_ts: dict[str, str] = self.hist.setdefault("notes_ts", {})
+        changed: dict[str, str] = {}
+        for entry in self.hist.get("log", []):
+            if entry["type"] in ("changed", "added") and entry["path"] not in changed:
+                changed[entry["path"]] = entry["ts"]  # Verlauf: neueste zuerst
+        for page in pages:
+            if page.kind in ("index", "overview", "glossary"):
+                continue
+            if not has_real_notes(page.text, placeholders):
+                notes_ts.pop(page.path, None)
+                continue
+            seen = notes_ts.setdefault(page.path, now)  # Notiz zum ersten Mal gesehen: gilt als aktuell
+            if changed.get(page.path, "") > seen:
+                page.meta = {**page.meta, "note_check": changed[page.path]}
+
+    async def async_note_ok(self, path: str) -> None:
+        """„Notiz passt noch“ bestätigen."""
+        page = next((p for p in self.pages if p.path == path), None)
+        if page is None:
+            raise HomeAssistantError(f"Unknown wiki page: {path}")
+        self.hist.setdefault("notes_ts", {})[path] = dt_util.now().strftime("%Y-%m-%d %H:%M")
+        page.meta = {k: v for k, v in page.meta.items() if k != "note_check"}
+        await self._hist_save()
 
     async def _seed_emergency_page(self) -> None:
         """Einmalig die Seite „Wenn etwas nicht geht“ mit leeren Standardabschnitten anlegen (nichts Geratenes)."""
@@ -324,6 +355,10 @@ class WikiManager:
             except NoteError as err:
                 raise HomeAssistantError(str(err)) from err
         page.text = new_text
+        if section == "notes":
+            self.hist.setdefault("notes_ts", {})[path] = dt_util.now().strftime("%Y-%m-%d %H:%M")
+            page.meta = {k: v for k, v in page.meta.items() if k != "note_check"}
+            await self._hist_save()
         return new_text
 
     def _start_ai_fill(self, inputs: list[Any], secrets: set[str]) -> None:
@@ -444,6 +479,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     async_register_services(hass)
     websocket_api.async_register_command(hass, ws_get_data)
     websocket_api.async_register_command(hass, ws_export)
+    websocket_api.async_register_command(hass, ws_note_ok)
     websocket_api.async_register_command(hass, ws_save_note)
     websocket_api.async_register_command(hass, ws_set_label)
     for handler in (ws_page_create, ws_page_update, ws_page_delete):
@@ -556,6 +592,23 @@ async def ws_set_label(hass: HomeAssistant, connection: websocket_api.ActiveConn
         return
     connection.send_result(msg["id"], result)
 
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha_auto_wiki/note_ok", vol.Required("path"): vol.All(str, vol.Length(max=300))})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_note_ok(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Notiz als weiterhin gültig bestätigen."""
+    managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]
+    if not managers:
+        connection.send_error(msg["id"], "not_loaded", "Auto Wiki is not set up")
+        return
+    try:
+        await managers[0].async_note_ok(msg["path"])
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "note_failed", str(err))
+        return
+    connection.send_result(msg["id"], {})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "ha_auto_wiki/export"})

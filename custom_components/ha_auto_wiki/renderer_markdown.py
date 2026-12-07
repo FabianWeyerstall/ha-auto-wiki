@@ -778,7 +778,13 @@ class MarkdownRenderer:
         body = [t("glossary_intro"), ""]
         for key in keys:
             body += [f"## {t(f'gl_{key}_title')}", "", t(f"gl_{key}_text"), ""]
-        self.add("glossary.md", t("glossary_title"), "glossary", body)
+        inline = ["entity", "helper", "integration", "automation", "script", "scene", "trigger", "trigger_id", "condition", "template", "label", "dashboard", "blueprint"]
+        terms = []
+        for key in inline:
+            title = t(f"gl_{key}_title")
+            words = [w.strip() for w in re.split(r"[()]", title) if w.strip()]
+            terms.append({"key": key, "words": words, "text": t(f"gl_{key}_text").replace("`", "")})
+        self.add("glossary.md", t("glossary_title"), "glossary", body, meta={"terms": terms})
 
     def render_list(self, folder: str, items: list[Analyzed]) -> None:
         p = f"{folder}/index.md"

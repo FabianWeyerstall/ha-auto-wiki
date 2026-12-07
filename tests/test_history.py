@@ -63,3 +63,30 @@ def test_export_zip_is_redacted_and_rotates(tmp_path):
         time.sleep(1.1)
     assert len(list((tmp_path / "ha_auto_wiki_exports").glob("wiki-*.zip"))) == KEEP
     assert path.endswith(".zip")
+
+
+async def test_note_check_after_page_changes_and_confirm(hass, tmp_path):
+    from custom_components.ha_auto_wiki.const import DOMAIN
+
+    from .test_notes import _rebuilt
+
+    manager = await _rebuilt(hass, tmp_path)
+    page = next(p for p in manager.pages if p.kind == "automation")
+    await manager.async_save_note(page.path, "Eigene Notiz zum Grill", section="notes")
+    assert "note_check" not in next(p for p in manager.pages if p.path == page.path).meta
+    # Seite ändert sich später (Verlaufseintrag nach dem Notiz-Zeitpunkt)
+    manager.hist["log"].insert(0, {"ts": "2099-01-01 10:00", "type": "changed", "path": page.path, "title": page.title, "kind": page.kind})
+    placeholders = tuple(__import__("custom_components.ha_auto_wiki.i18n", fromlist=["TEXTS"]).TEXTS[lang]["notes_placeholder"] for lang in ("de", "en"))
+    manager._mark_outdated_notes(manager.pages, placeholders)
+    assert next(p for p in manager.pages if p.path == page.path).meta["note_check"] == "2099-01-01 10:00"
+    await manager.async_note_ok(page.path)
+    assert "note_check" not in next(p for p in manager.pages if p.path == page.path).meta
+    assert DOMAIN
+
+
+def test_glossary_page_carries_inline_terms():
+    from .test_overview import render
+
+    _, pages = render()
+    terms = pages["glossary.md"].meta["terms"]
+    assert any("Helfer" in t["words"] for t in terms) and all(t["text"] for t in terms)
