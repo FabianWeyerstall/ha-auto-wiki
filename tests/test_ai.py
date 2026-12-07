@@ -297,3 +297,14 @@ async def test_services_without_mcp_server(hass: HomeAssistant, tmp_path: Path, 
         pass
     else:
         raise AssertionError("Fehler erwartet")
+
+
+async def test_services_report_disabled_ai(hass: HomeAssistant, tmp_path: Path):
+    await _setup(hass, tmp_path)
+    for name, data in (("pending_explanations", {}), ("save_explanation", {"path": "automations/flur.md", "text": "Zehn Zeichen."})):
+        try:
+            await hass.services.async_call(DOMAIN, name, data, blocking=True, return_response=name == "pending_explanations")
+        except Exception as err:
+            assert "Konfigurieren" in str(err)
+        else:
+            raise AssertionError("Fehler erwartet")

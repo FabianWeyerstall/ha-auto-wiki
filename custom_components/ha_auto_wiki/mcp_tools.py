@@ -35,6 +35,18 @@ def _manager(hass: Any) -> WikiManager:
     return managers[0]
 
 
+def _ai_manager(hass: Any) -> WikiManager:
+    """Wie _manager, aber mit klarer Meldung, wenn die KI-Erklärung nicht eingeschaltet ist."""
+    manager = _manager(hass)
+    if not manager.ai.usable:
+        raise HomeAssistantError(
+            "AI explanations are switched off. Enable them under Settings > Devices & services > Auto Wiki > Configure "
+            "(\"Add AI explanations\", provider MCP). / KI-Erklärungen sind ausgeschaltet: Einstellungen > Geräte & Dienste > "
+            "Auto Wiki > Konfigurieren > \"KI-Erklärungen ergänzen\" (Anbieter MCP) aktivieren."
+        )
+    return manager
+
+
 class SearchTool(llm.Tool):
     name = "wiki_search"
     description = "Search the Home Assistant wiki (automations, scripts, dashboards, projects) by words. Returns paths and titles."
@@ -81,7 +93,7 @@ class PendingTool(llm.Tool):
     parameters = vol.Schema({vol.Optional("limit", default=10): vol.All(int, vol.Range(min=1, max=50))})
 
     async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
-        manager = _manager(hass)
+        manager = _ai_manager(hass)
         pending = manager.pending_explanations()
         limit = int(tool_input.tool_args.get("limit", 10))
         return {"pending": [{"path": p, "title": t} for p, t in pending[:limit]], "total": len(pending)}
@@ -100,7 +112,7 @@ class SaveExplanationTool(llm.Tool):
     })
 
     async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
-        manager = _manager(hass)
+        manager = _ai_manager(hass)
         args = tool_input.tool_args
         await manager.async_save_explanation(str(args["path"]), str(args["text"]), str(args.get("model") or DEFAULT_MCP_MODEL))
         return {"saved": True, "path": args["path"]}
