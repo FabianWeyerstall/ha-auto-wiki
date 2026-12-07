@@ -1053,7 +1053,10 @@ class HaAutoWikiPanel extends Base {
     box.style.display = box.innerHTML ? "flex" : "none";
     const d = this._data || {};
     this.$("#banner").innerHTML = d.error ? `<ha-alert alert-type="error" title="${esc(this.t("error"))}">${esc(d.error)}</ha-alert>` : "";
-    this.$("#meta").textContent = d.generated_at ? `${this.t("generated")}: ${d.generated_at}` : "";
+    const bits = [];
+    if (d.generated_at) bits.push(`${this.t("generated")}: ${d.generated_at}`);
+    if (d.version) bits.push(`Auto Wiki v${d.version}`);
+    this.$("#meta").textContent = bits.join(" · ");
   }
 
   // ------------------------------------------------------------ Landkarte

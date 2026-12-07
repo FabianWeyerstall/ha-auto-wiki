@@ -64,6 +64,10 @@ Der lokale, regelbasierte Text ist immer die Basis. Zusätzlich kann eine KI pro
 - **Kennzeichnung:** Jeder KI-Abschnitt ist als „🤖 KI-generiert (Modell, Datum)“ markiert und kann Fehler enthalten. Fällt die KI aus (Netzwerk, Schlüssel, Limit), bleibt die Seite unverändert lokal; fehlgeschlagene Seiten werden erst nach einer Stunde erneut versucht.
 - Der API-Schlüssel liegt wie bei allen HA-Integrationen unverschlüsselt in `.storage/core.config_entries`.
 
+## Versionen
+
+Aktuelle Version steht im Panel (Fußzeile) und in `manifest.json`; Änderungen stehen im [CHANGELOG](CHANGELOG.md). Jedes Update erhöht die Version (0.2.1, 0.2.2 …, größere Schritte 0.3.0) und wird als GitHub-Release veröffentlicht, daran erkennt HACS neue Versionen.
+
 ## Installation über HACS (Custom Repository)
 
 1. In Home Assistant **HACS** öffnen.
