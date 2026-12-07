@@ -180,7 +180,7 @@ class MarkdownRenderer:
         try:
             return self._analyze(item, errors)
         except Exception as err:  # noqa: BLE001  (eine kaputte Automation darf nie alles stoppen)
-            _LOGGER.warning("Analyse von %s fehlgeschlagen: %s", item.entity_id or item.key, err, exc_info=True)
+            _LOGGER.warning("Analyse von %s fehlgeschlagen: %s", item.entity_id or item.key, type(err).__name__)
             title = item.alias or item.entity_id or item.key or self.t("unnamed")
             return Analyzed(item, self.item_path(item), str(title), set(), [], "", [f"analyse: {err}"])
 
@@ -324,7 +324,7 @@ class MarkdownRenderer:
         try:
             return fn(*args)
         except Exception as err:  # noqa: BLE001
-            _LOGGER.warning("%s fehlgeschlagen: %s", part, err, exc_info=True)
+            _LOGGER.warning("%s fehlgeschlagen: %s", part, type(err).__name__)
             errors.append(f"{part}: {err}")
             return None
 
@@ -385,7 +385,7 @@ class MarkdownRenderer:
         try:
             fn()
         except Exception as err:  # noqa: BLE001
-            _LOGGER.warning("Seite %s konnte nicht erzeugt werden: %s", path or "(Übersicht)", err, exc_info=True)
+            _LOGGER.warning("Seite %s konnte nicht erzeugt werden: %s", path or "(Übersicht)", type(err).__name__)
             del self.pages[before:]
             if not path:
                 return

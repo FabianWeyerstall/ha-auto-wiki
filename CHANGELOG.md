@@ -3,6 +3,20 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.2.1
+
+**Deutsch**
+- Sicherheit: Alles, was Auto Wiki schreibt, wird jetzt als letzter Schritt der Schreibfunktion geschwärzt (Seiten, erhaltene Notizen, verwaiste Seiten, KI-Cache, Diagramm-Daten, Fehlermeldungen). Schon vorhandene Dateien aus älteren Versionen werden beim nächsten Neuaufbau nachträglich gesäubert.
+- Neuer, zentraler Schwärzer (`redaction.py`): verschachtelte `secrets.yaml`-Werte (auch kodiert), Schlüsselnamen wie password/token/api_key/secret/authorization/webhook_id/psk/pin/serial, URLs mit `user:pass@`, Token in Query-Parametern, Webhook-Pfade, Bearer/JWT, bekannte Schlüsselpräfixe, MAC-Adressen, lange Zufallszeichenketten, mehrzeilige Blöcke.
+- Logs und Fehlermeldungen enthalten keine YAML-Auszüge und keine Tracebacks mehr.
+- README: ehrliche Angabe, was ein Schwärzer nicht zuverlässig erkennt.
+
+**English**
+- Security: everything Auto Wiki writes is now redacted as the very last step of the write function (pages, preserved notes, orphaned pages, AI cache, diagram data, error messages). Existing files from older versions are scrubbed on the next rebuild.
+- New central redactor (`redaction.py`): nested `secrets.yaml` values (also encoded), key names like password/token/api_key/secret/authorization/webhook_id/psk/pin/serial, URLs with `user:pass@`, tokens in query strings, webhook paths, Bearer/JWT, known key prefixes, MAC addresses, long random strings, multi-line blocks.
+- Logs and error messages no longer contain YAML excerpts or tracebacks.
+- README: honest notes on what a redactor cannot reliably detect.
+
 ## 0.2.0
 
 **Deutsch**

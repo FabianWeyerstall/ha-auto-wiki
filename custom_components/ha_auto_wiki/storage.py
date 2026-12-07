@@ -15,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .const import GENERATED_MARKER
+from .redaction import REDACTED, Redactor
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -22,10 +23,7 @@ NOTES_HEADINGS = ("Notizen", "Notes")
 VISION_HEADINGS = ("Idee und Vision", "Idea and vision")  # vom Besitzer gepflegter Abschnitt am Seitenanfang
 ORPHAN_DIR = "_verwaist"
 MIN_SECRET_LENGTH = 4
-SENSITIVE_KEY_RE = re.compile(
-    r"(?im)^(\s*[-*]?\s*`?(?:password|passwort|token|api_key|apikey|secret|webhook_id|access_token|client_secret)`?\s*[:=]\s*).+$"
-)
-REDACTED = "***"
+
 
 
 # ------------------------------------------------------------------ Notizen
@@ -182,34 +180,25 @@ def load_secret_values(config_dir: str) -> set[str]:
     except Exception as err:  # noqa: BLE001
         _LOGGER.warning("secrets.yaml konnte nicht gelesen werden: %s", err)
         return set()
-    if isinstance(data, dict):
-        for value in data.values():
-            if isinstance(value, (str, int, float)) and not isinstance(value, bool):
-                text = str(value).strip()
-                if len(text) >= MIN_SECRET_LENGTH:
-                    values.add(text)
+    def _walk(node: Any) -> None:
+        if isinstance(node, dict):
+            for value in node.values():
+                _walk(value)
+        elif isinstance(node, (list, tuple)):
+            for value in node:
+                _walk(value)
+        elif isinstance(node, (str, int, float)) and not isinstance(node, bool):
+            text = str(node).strip()
+            if len(text) >= MIN_SECRET_LENGTH:
+                values.add(text)
+                # Mehrzeilige Werte (Zertifikate, Schlüssel): auch jede Zeile einzeln.
+                for line in text.splitlines():
+                    line = line.strip()
+                    if len(line) >= 12:
+                        values.add(line)
+
+    _walk(data)
     return values
-
-
-@dataclass
-class Redactor:
-    secret_values: set[str] = field(default_factory=set)
-
-    def redact(self, text: str) -> str:
-        # Längste zuerst, damit Teilstrings nicht stehen bleiben.
-        for secret in sorted(self.secret_values, key=len, reverse=True):
-            if secret in text:
-                text = text.replace(secret, REDACTED)
-        return SENSITIVE_KEY_RE.sub(lambda m: m.group(1) + REDACTED, text)
-
-    def redact_obj(self, obj: Any) -> Any:
-        if isinstance(obj, str):
-            return self.redact(obj)
-        if isinstance(obj, list):
-            return [self.redact_obj(v) for v in obj]
-        if isinstance(obj, dict):
-            return {k: self.redact_obj(v) for k, v in obj.items()}
-        return obj
 
 
 # ------------------------------------------------------------------ Schreiben
@@ -219,6 +208,7 @@ class WriteResult:
     unchanged: int = 0
     skipped_foreign: list[str] = field(default_factory=list)
     removed: int = 0
+    scrubbed: int = 0
     orphaned: list[str] = field(default_factory=list)
     pages: dict[str, str] = field(default_factory=dict)
 
@@ -236,6 +226,7 @@ def write_pages(
     pages: dict[str, str],
     placeholders: tuple[str, ...],
     vision_placeholders: tuple[str, ...] = (),
+    redactor: Redactor | None = None,
 ) -> WriteResult:
     """Schreibt alle Seiten, erhält Notizen, räumt verwaiste Seiten auf.
 
@@ -245,6 +236,9 @@ def write_pages(
     base = Path(base_dir)
     base.mkdir(parents=True, exist_ok=True)
     result = WriteResult()
+    # Letzte Instanz vor dem Schreiben: nichts erreicht die Platte ungeschwärzt,
+    # auch nicht erhaltene Notizen oder Altlasten aus früheren Versionen.
+    redactor = redactor or Redactor(set())
     for rel, content in pages.items():
         target = base / rel
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -257,6 +251,7 @@ def write_pages(
             old_text = target.read_text(encoding="utf-8")
         merged = merge_notes(content, old_text, placeholders[0] if placeholders else "")
         merged = merge_vision(merged, old_text, vision_placeholders)
+        merged = redactor.redact(merged)
         final = f"{GENERATED_MARKER}\n{merged}"
         if not final.endswith("\n"):
             final += "\n"
@@ -284,4 +279,16 @@ def write_pages(
         else:
             path.unlink()
             result.removed += 1
+    # Bereits liegende, früher ungeschwärzt geschriebene Dateien (z. B. verwaiste
+    # Seiten mit Notizen) nachträglich säubern.
+    for path in base.rglob("*.md"):
+        if not _is_generated(path):
+            continue
+        text = path.read_text(encoding="utf-8")
+        clean = redactor.redact(text)
+        if clean != text:
+            tmp = path.with_suffix(".md.tmp")
+            tmp.write_text(clean, encoding="utf-8")
+            os.replace(tmp, path)
+            result.scrubbed += 1
     return result

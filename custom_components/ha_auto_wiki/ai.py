@@ -21,7 +21,7 @@ import aiohttp
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
-from .storage import Redactor
+from .redaction import Redactor
 
 CACHE_KEY = "ha_auto_wiki_ai"
 CACHE_VERSION = 1
@@ -237,6 +237,18 @@ class AiCache:
         entry = self.entries.get(path, {})
         entry.update({"failed_hash": digest, "failed_until": until})
         self.entries[path] = entry
+
+    def scrub(self, redactor: Any) -> bool:
+        """Schwärzt bereits gespeicherte KI-Texte nachträglich. True, wenn etwas geändert wurde."""
+        changed = False
+        for entry in self.entries.values():
+            text = entry.get("text")
+            if isinstance(text, str):
+                clean = redactor.redact(text)
+                if clean != text:
+                    entry["text"] = clean
+                    changed = True
+        return changed
 
     def prune(self, valid_paths: set[str]) -> None:
         for path in [p for p in self.entries if p not in valid_paths]:
