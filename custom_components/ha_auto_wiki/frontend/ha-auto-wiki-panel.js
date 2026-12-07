@@ -331,6 +331,11 @@ function buildTree(pages, graph) {
   return { home, topics, more, tech, used };
 }
 
+// Nur echte Themenseiten sind ein Navigationsziel; die Landkarte ist es nicht.
+function isTopicNav(path) {
+  return !!path && path !== "overview/topics.md" && path !== "overview/day.md";
+}
+
 function sectionToc(html) {
   const out = [];
   const re = /<h2>([\s\S]*?)<\/h2>/g;
@@ -630,6 +635,7 @@ const STYLE = `
   .tree .row { display:flex; align-items:center; gap:6px; min-height:36px; padding:4px 10px; border-radius:8px; cursor:pointer; }
   .tree .row:hover { background:var(--secondary-background-color); }
   .tree .row.active { background:color-mix(in srgb, var(--primary-color) 14%, transparent); color:var(--primary-color); font-weight:500; }
+  .tree .caret { border:none; background:transparent; padding:0; width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; color:inherit; flex:none; border-radius:50%; }
   .tree .row ha-icon { --mdc-icon-size:18px; color:var(--secondary-text-color); flex:none; }
   .tree .row .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .tree .row .cnt { font-size:12px; color:var(--secondary-text-color); }
@@ -1246,7 +1252,9 @@ class HaAutoWikiPanel extends Base {
       html += `<h4>${esc(this.t("tree_topics"))}</h4>`;
       for (const tp of tree.topics) {
         const open = this._open_topics?.has(tp.id) || curKids(tp);
-        html += `<li><div class="row ${tp.path === this._current ? "active" : ""}" data-path="${esc(tp.path)}" data-topic="${esc(tp.id)}">${this._icon(open ? "mdi:chevron-down" : "mdi:chevron-right")}<span class="grow">${esc(tp.title)}</span><span class="cnt">${tp.count}</span></div>`;
+        // Ohne eigene Themenseite führt der Pfad nur zur Landkarte: dann klappt die ganze Zeile nur auf und zu.
+        const nav = isTopicNav(tp.path);
+        html += `<li><div class="row ${tp.path === this._current ? "active" : ""}" ${nav ? `data-path="${esc(tp.path)}"` : ""} data-topic="${esc(tp.id)}"><button class="caret" data-toggle="${esc(tp.id)}" aria-label="${esc(tp.title)}" aria-expanded="${open}">${this._icon(open ? "mdi:chevron-down" : "mdi:chevron-right")}</button><span class="grow">${esc(tp.title)}</span><span class="cnt">${tp.count}</span></div>`;
         if (open && tp.children.length) html += `<ul class="sub">${tp.children.map((c) => row(c)).join("")}</ul>`;
         html += "</li>";
       }
@@ -1257,21 +1265,21 @@ class HaAutoWikiPanel extends Base {
     if (tree.tech.length) html += `<h4>${esc(this.t("tree_tech"))}</h4>` + tree.tech.map((it) => row(it, iconFor("index"))).join("");
     list.className = "tree";
     list.innerHTML = html;
-    list.querySelectorAll(".row[data-path]").forEach((el) =>
+    const toggle = (id) => {
+      this._open_topics = this._open_topics || new Set();
+      if (this._open_topics.has(id)) this._open_topics.delete(id);
+      else this._open_topics.add(id);
+      this._renderTree();
+    };
+    list.querySelectorAll(".row").forEach((el) =>
       el.addEventListener("click", (e) => {
-        const caret = e.target.closest("ha-icon") && el.dataset.topic;
-        if (caret) {
-          this._open_topics = this._open_topics || new Set();
-          if (this._open_topics.has(el.dataset.topic)) this._open_topics.delete(el.dataset.topic);
-          else this._open_topics.add(el.dataset.topic);
-          this._renderTree();
+        const id = el.dataset.topic;
+        if (id && (e.target.closest(".caret") || !el.dataset.path)) {
+          toggle(id); // Aufklappen navigiert nie
           return;
         }
-        if (el.dataset.topic) {
-          this._open_topics = this._open_topics || new Set();
-          this._open_topics.add(el.dataset.topic);
-        }
-        this._open(el.dataset.path);
+        if (id) this._open_topics = (this._open_topics || new Set()).add(id);
+        if (el.dataset.path) this._open(el.dataset.path);
       })
     );
   }
@@ -1720,5 +1728,5 @@ if (typeof customElements !== "undefined") {
   customElements.define("ha-auto-wiki-panel", HaAutoWikiPanel);
 }
 if (typeof module !== "undefined") {
-  module.exports = { buildTree, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
+  module.exports = { buildTree, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
 }

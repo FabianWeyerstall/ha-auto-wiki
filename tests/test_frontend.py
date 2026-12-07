@@ -108,3 +108,10 @@ def test_tree_toc_decorate_and_local_graph():
     assert d["topics"] == [["BBQ", "projects/bbq.md", 1, 1]] and d["tech"] == ["technical/unassigned.md"]
     assert d["chips"] == 3 and d["sum"] and d["tiles"] and d["folds"] == 2 and not d["status"]
     assert "Kurz gesagt" not in d["toc"] and "Technische Details" in d["toc"] and d["lg"] == 1
+
+
+def test_topic_expand_never_navigates_to_the_map():
+    out = _node(r'''console.log(JSON.stringify([m.isTopicNav("overview/topics.md"), m.isTopicNav("projects/bbq.md"), m.isTopicNav("")]))''')
+    assert json.loads(out) == [False, True, False]
+    src = PANEL.read_text(encoding="utf-8")
+    assert 'data-toggle=' in src and "Aufklappen navigiert nie" in src
