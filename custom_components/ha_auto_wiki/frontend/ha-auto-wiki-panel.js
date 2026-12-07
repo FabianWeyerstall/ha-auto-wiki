@@ -43,6 +43,7 @@ const UI = {
     zoom_in: "Vergrößern",
     zoom_out: "Verkleinern",
     fit: "Alles zeigen",
+    fullscreen: "Vollbild",
     find_node: "Im Diagramm suchen",
     open_page: "Wiki-Seite öffnen",
     connected: "Verbunden mit",
@@ -98,6 +99,7 @@ const UI = {
     zoom_in: "Zoom in",
     zoom_out: "Zoom out",
     fit: "Show all",
+    fullscreen: "Fullscreen",
     find_node: "Search in diagram",
     open_page: "Open wiki page",
     connected: "Connected to",
@@ -484,7 +486,7 @@ function nodeShape(kind, x, y, r) {
 }
 
 const STYLE = `
-  :host { display:block; height:100%; background:var(--primary-background-color); color:var(--primary-text-color);
+  :host { display:block; height:100%; min-height:100vh; min-height:100dvh; background:var(--primary-background-color); color:var(--primary-text-color);
           font-family:var(--ha-font-family-body, var(--paper-font-body1_-_font-family, Roboto, sans-serif)); }
   * { box-sizing:border-box; }
   .toolbar { display:flex; align-items:center; gap:4px; height:var(--header-height, 56px); padding:0 8px 0 4px;
@@ -577,9 +579,11 @@ const STYLE = `
   .diagram { display:flex; flex-direction:column; height:100%; }
   .dtools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px; }
   .dtools .searchwrap { flex:1; min-width:200px; max-width:360px; }
-  .dstage { position:relative; flex:1; min-height:300px; margin:0 8px 8px; }
-  .dstage ha-card { height:100%; overflow:hidden; }
-  svg.graph { width:100%; height:100%; display:block; touch-action:none; cursor:grab; background:var(--card-background-color); }
+  .dstage { position:relative; flex:1; min-height:max(500px, calc(100vh - var(--header-height, 56px) - 200px)); margin:0 8px 8px; }
+  .dstage ha-card { position:absolute; inset:0; overflow:hidden; }
+  .dstage:fullscreen, .dstage.fs { background:var(--primary-background-color); margin:0; padding:8px; min-height:0; }
+  .dstage.fs { position:fixed; inset:0; z-index:100; }
+  svg.graph { position:absolute; inset:0; width:100%; height:100%; display:block; touch-action:none; cursor:grab; background:var(--card-background-color); }
   svg.graph.panning { cursor:grabbing; }
   .gnode { cursor:pointer; stroke:var(--card-background-color); stroke-width:1.5; }
   .gnode.dim, .gedge.dim, .glabel.dim { opacity:.15; }
@@ -772,7 +776,7 @@ class HaAutoWikiPanel extends Base {
           <div class="dstage" id="dstage">
             <ha-card><svg class="graph" id="graph"></svg></ha-card>
             <div class="zoom">
-              <button id="zin" title="" aria-label="+">+</button><button id="zout" title="" aria-label="-">−</button><button id="zfit" title="">⤢</button>
+              <button id="zfull" title="" aria-label="Fullscreen">⛶</button><button id="zin" title="" aria-label="+">+</button><button id="zout" title="" aria-label="-">−</button><button id="zfit" title="">⤢</button>
             </div>
             <div class="dinfo" id="dinfo" hidden></div>
           </div>
@@ -843,6 +847,7 @@ class HaAutoWikiPanel extends Base {
     this.$("#zin").title = this.t("zoom_in");
     this.$("#zout").title = this.t("zoom_out");
     this.$("#zfit").title = this.t("fit");
+    this.$("#zfull").title = this.t("fullscreen");
     this.$("#tabs").innerHTML = [
       ["overview", "mdi:book-open-page-variant"],
       ["map", "mdi:sitemap"],
@@ -1143,6 +1148,8 @@ class HaAutoWikiPanel extends Base {
       const sel = e.target.closest("[data-select]");
       if (sel) this._select(sel.dataset.select, true);
     });
+    this.$("#zfull").addEventListener("click", () => this._toggleFullscreen());
+    this.shadowRoot.addEventListener("fullscreenchange", () => this._sizeSvg());
     if (typeof ResizeObserver !== "undefined") {
       new ResizeObserver(() => {
         if (this._tab === "diagram") this._sizeSvg();
@@ -1158,6 +1165,20 @@ class HaAutoWikiPanel extends Base {
   _pinchCenter() {
     const [a, b] = [...this._pointers.values()];
     return [(a.x + b.x) / 2, (a.y + b.y) / 2];
+  }
+
+  _toggleFullscreen() {
+    const stage = this.$("#dstage");
+    if (stage.classList.contains("fs")) {
+      stage.classList.remove("fs");
+    } else if (document.fullscreenElement) {
+      document.exitFullscreen?.();
+    } else if (stage.requestFullscreen) {
+      stage.requestFullscreen().catch(() => stage.classList.add("fs"));
+    } else {
+      stage.classList.add("fs");
+    }
+    setTimeout(() => this._sizeSvg(), 50);
   }
 
   _sizeSvg() {

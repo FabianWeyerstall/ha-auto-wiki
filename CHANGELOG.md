@@ -3,6 +3,14 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.2.2
+
+**Deutsch**
+- Diagramm: füllt jetzt die verfügbare Höhe (mindestens 500 px) statt nur 100–200 px auf dem Desktop, passt sich der Fenstergröße an und hat einen Vollbild-Knopf.
+
+**English**
+- Diagram: now fills the available height (at least 500 px) instead of only 100–200 px on desktop, follows window resizing and has a fullscreen button.
+
 ## 0.2.1
 
 **Deutsch**

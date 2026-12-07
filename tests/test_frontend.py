@@ -82,3 +82,8 @@ def test_editor_texts_in_both_languages():
       const need=["edit_notes","edit_vision","save","saving","cancel","save_failed","editor_hint","heading_notes","heading_vision"];
       console.log(JSON.stringify(["de","en"].map(l=>need.filter(k=>!m.UI[l][k]))))''')
     assert json.loads(out) == [[], []]
+
+
+def test_diagram_stage_has_guaranteed_height_and_fullscreen():
+    src = PANEL.read_text(encoding="utf-8")
+    assert "min-height:max(500px" in src and 'id="zfull"' in src and "position:absolute; inset:0" in src
