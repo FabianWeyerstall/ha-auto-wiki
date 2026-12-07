@@ -243,6 +243,10 @@
           "description": "Page path."
         }
       }
+    },
+    "export": {
+      "name": "Export wiki",
+      "description": "Writes all wiki pages (redacted again) as a ZIP file to /config/ha_auto_wiki_exports/ and returns its path. The last 5 files are kept."
     }
   }
 }

@@ -58,6 +58,8 @@ save_note:
       selector:
         select:
           options: [notes, vision]
+export:
+  fields: {}
 set_label:
   fields:
     entity_id:

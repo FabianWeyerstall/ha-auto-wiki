@@ -243,6 +243,10 @@
           "description": "Seitenpfad."
         }
       }
+    },
+    "export": {
+      "name": "Wiki exportieren",
+      "description": "Schreibt alle Wiki-Seiten (nochmals geschwärzt) als ZIP-Datei nach /config/ha_auto_wiki_exports/ und gibt den Pfad zurück. Die letzten 5 Dateien bleiben erhalten."
     }
   }
 }

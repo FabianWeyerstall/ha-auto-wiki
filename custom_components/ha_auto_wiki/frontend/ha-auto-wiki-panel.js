@@ -19,7 +19,7 @@ const UI = {
     overview: "Zusammenhänge",
     glossary: "Glossar",
     custom: "Eigene Seiten", k_page: "Eigene Seite",
-    cp_preview: "Vorschau", cp_new: "Neue Seite", cp_edit: "Seite bearbeiten", cp_hint: "Für Wissen, das nirgends automatisch erfasst wird: Eigenheiten, Zugangswege, Anleitungen. Schreibe in Markdown. Verweise auf andere Wiki-Seiten schreibst du als [[Titel]]. Passwörter bitte nicht eintragen, sie werden beim Speichern geschwärzt, soweit erkennbar.",
+    export: "Wiki als ZIP exportieren", cp_preview: "Vorschau", cp_new: "Neue Seite", cp_edit: "Seite bearbeiten", cp_hint: "Für Wissen, das nirgends automatisch erfasst wird: Eigenheiten, Zugangswege, Anleitungen. Schreibe in Markdown. Verweise auf andere Wiki-Seiten schreibst du als [[Titel]]. Passwörter bitte nicht eintragen, sie werden beim Speichern geschwärzt, soweit erkennbar.",
     cp_title_label: "Titel", cp_category: "Kategorie (optional)", cp_labels: "Themen-Labels, durch Komma getrennt (optional)", cp_text: "Text (Markdown)",
     cp_save: "Speichern", cp_cancel: "Abbrechen", cp_delete: "Seite löschen", cp_delete_confirm: "Wirklich löschen? Das lässt sich nicht rückgängig machen.",
     cp_title_missing: "Bitte einen Titel eingeben.", cp_none: "Noch keine eigenen Seiten.",
@@ -98,7 +98,7 @@ const UI = {
     overview: "How it fits together",
     glossary: "Glossary",
     custom: "Custom pages", k_page: "Custom page",
-    cp_preview: "Preview", cp_new: "New page", cp_edit: "Edit page", cp_hint: "For knowledge that is not captured automatically: quirks, access routes, how-tos. Write Markdown. Link to other wiki pages with [[Title]]. Please do not enter passwords; they are redacted on save where recognisable.",
+    export: "Export wiki as ZIP", cp_preview: "Preview", cp_new: "New page", cp_edit: "Edit page", cp_hint: "For knowledge that is not captured automatically: quirks, access routes, how-tos. Write Markdown. Link to other wiki pages with [[Title]]. Please do not enter passwords; they are redacted on save where recognisable.",
     cp_title_label: "Title", cp_category: "Category (optional)", cp_labels: "Topic labels, comma separated (optional)", cp_text: "Text (Markdown)",
     cp_save: "Save", cp_cancel: "Cancel", cp_delete: "Delete page", cp_delete_confirm: "Really delete? This cannot be undone.",
     cp_title_missing: "Please enter a title.", cp_none: "No custom pages yet.",
@@ -1048,6 +1048,28 @@ class HaAutoWikiPanel extends Base {
     this._updateToolbar();
   }
 
+  async _export() {
+    const btn = this.$("#export");
+    if (btn) btn.disabled = true;
+    try {
+      const r = await this._hass.callWS({ type: "ha_auto_wiki/export" });
+      const bin = atob(r.data);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const url = URL.createObjectURL(new Blob([bytes], { type: "application/zip" }));
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = r.filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      this.$("#banner").innerHTML = "";
+    } catch (err) {
+      this.$("#banner").innerHTML = `<ha-alert alert-type="error" title="${esc(this.t("export"))}">${esc(String(err?.message || err?.code || err))}</ha-alert>`;
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  }
+
   async _rebuild() {
     const btn = this.$("#rebuild");
     if (btn) btn.disabled = true;
@@ -1075,6 +1097,7 @@ class HaAutoWikiPanel extends Base {
           <ha-menu-button id="menu"></ha-menu-button>
           <ha-icon-button id="back" label="${esc(this.t("back"))}" hidden>${this._icon("mdi:arrow-left")}</ha-icon-button>
           <div class="title" id="title"></div>
+          <ha-icon-button id="export" label="${esc(this.t("export"))}" title="${esc(this.t("export"))}">${this._icon("mdi:download")}</ha-icon-button>
           <ha-icon-button id="rebuild" label="${esc(this.t("rebuild"))}" title="${esc(this.t("rebuild"))}">${this._icon("mdi:refresh")}</ha-icon-button>
         </div>
         <div class="tabs" role="tablist" id="tabs"></div>
@@ -1149,6 +1172,7 @@ class HaAutoWikiPanel extends Base {
       }
     });
     on("#rebuild", "click", () => this._rebuild());
+    on("#export", "click", () => this._export());
     on("#page", "click", (e) => {
       const a = e.target.closest("a.chip-s[data-anchor]");
       if (a) this._scrollTo("#page", a.dataset.anchor);

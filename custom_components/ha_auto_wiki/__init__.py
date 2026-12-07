@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import logging
 from dataclasses import asdict
@@ -19,6 +20,7 @@ from homeassistant.core import CoreState, Event, HomeAssistant, ServiceCall, Sup
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import config_validation as cv, entity_registry as er, label_registry as lr, llm
 from homeassistant.helpers.debounce import Debouncer
+from homeassistant.helpers.storage import Store
 from homeassistant.helpers.typing import ConfigType
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -43,6 +45,8 @@ from .const import (
     SERVICE_REBUILD_NOW,
     WS_TYPE_DATA,
 )
+from .export import build_zip, write_export
+from .history import HISTORY_KEY, HISTORY_VERSION, diff, fingerprint, merge_log
 from .i18n import TEXTS, Translator
 from .renderer_markdown import MarkdownRenderer, Page
 from .custom_pages import CustomPage, CustomPageError, clean_fields, delete_custom_page, load_custom_pages, unique_path, write_custom_page
@@ -84,6 +88,9 @@ class WikiManager:
         self._secrets: set[str] = set()
         self.pages: list[Page] = []
         self.custom: dict[str, CustomPage] = {}
+        self._hist_store: Store[dict[str, Any]] = Store(hass, HISTORY_VERSION, HISTORY_KEY)
+        self.hist: dict[str, Any] = {}
+        self._hist_loaded = False
         self.graph: dict[str, Any] = {"nodes": [], "edges": []}
         self.unlabeled: list[dict[str, Any]] = []
         self.generated_at: str | None = None
@@ -121,9 +128,14 @@ class WikiManager:
         # auch 400+ Automationen den Event-Loop nicht blockieren.
         custom = await hass.async_add_executor_job(load_custom_pages, str(self.output_dir))
         self.custom = {c.path: c for c in custom}
+        if not self._hist_loaded:
+            self.hist = await self._hist_store.async_load() or {}
+            self._hist_loaded = True
         pages, ai_inputs, graph, unlabeled = await hass.async_add_executor_job(
-            _render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None, custom
+            _render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None, custom, self.hist
         )
+        await self._hist_store.async_save({"hashes": self.hist["new_hashes"], "log": self.hist["log"], "since": self.hist["since"]})
+        self.hist["hashes"] = self.hist["new_hashes"]
         custom_pages = [p for p in pages if p.kind == "custom"]
         pages = [p for p in pages if p.kind != "custom"]  # eigene Seiten schreibt der Generator nie
         placeholders = tuple(TEXTS[lang]["notes_placeholder"] for lang in TEXTS)
@@ -180,6 +192,14 @@ class WikiManager:
         self.ai_cache.set(path, entry[1], Redactor(self._secrets).redact(text), clean_model, dt_util.now().strftime("%Y-%m-%d"))
         await self.ai_cache.async_save()
         self.schedule()
+
+    async def async_export(self, *, to_file: bool) -> Any:
+        """Wiki als ZIP: in eine Datei unter /config (Dienst) oder als Bytes (Panel)."""
+        secrets = await self.hass.async_add_executor_job(load_secret_values, self.hass.config.config_dir)
+        redact = Redactor(secrets).redact
+        if to_file:
+            return await self.hass.async_add_executor_job(write_export, self.hass.config.config_dir, str(self.output_dir), redact)
+        return await self.hass.async_add_executor_job(build_zip, str(self.output_dir), redact)
 
     async def async_set_label(self, entity_id: str, label: str, *, create: bool = False) -> dict[str, str]:
         """Label einer Automation/eines Skripts in Home Assistant selbst setzen (Entity-Registry).
@@ -332,7 +352,7 @@ class WikiManager:
             self.schedule()  # Seiten mit den neuen KI-Texten neu schreiben (und ggf. nächste Runde)
 
 
-def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None, custom: list[Any] | None = None) -> tuple[list[Page], list[Any], dict[str, Any], list[dict[str, Any]]]:
+def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None, custom: list[Any] | None = None, hist: dict[str, Any] | None = None) -> tuple[list[Page], list[Any], dict[str, Any], list[dict[str, Any]]]:
     renderer = MarkdownRenderer(snapshot, ai_lookup if ai_lookup else None, custom)
     pages = renderer.render()
     redactor = Redactor(secrets)
@@ -340,6 +360,20 @@ def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None, 
         page.text = redactor.redact(page.text)
         if page.meta:
             page.meta = redactor.redact_obj(page.meta)
+    if hist is not None:
+        # Änderungsverlauf: Vergleich mit dem Stand des letzten Laufs (erster Lauf = nur Ausgangsstand).
+        volatile = {snapshot.generated_at} | {str(p.meta.get("last_triggered") or "") for p in pages}
+        current = fingerprint(pages, volatile)
+        prev = hist.get("hashes")
+        new = diff(prev, current, snapshot.generated_at) if prev is not None else []
+        hist["new_hashes"] = current
+        hist["log"] = merge_log(hist.get("log", []), new)
+        hist.setdefault("since", snapshot.generated_at)
+        renderer.pages = pages
+        renderer.render_history(hist["log"], hist["since"])
+        page = renderer.pages[-1]
+        page.text = redactor.redact(page.text)
+        pages = renderer.pages
     graph = renderer.system_map.to_graph() if getattr(renderer, "system_map", None) else {"nodes": [], "edges": []}
     graph = redactor.redact_obj(graph)
     smap = getattr(renderer, "system_map", None)
@@ -380,8 +414,16 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         }),
         supports_response=SupportsResponse.OPTIONAL,
     )
+    async def _export(call: ServiceCall) -> dict[str, str]:
+        managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]
+        if not managers:
+            raise HomeAssistantError("Auto Wiki is not set up")
+        return {"path": await managers[0].async_export(to_file=True)}
+
+    hass.services.async_register(DOMAIN, "export", _export, schema=vol.Schema({}), supports_response=SupportsResponse.OPTIONAL)
     async_register_services(hass)
     websocket_api.async_register_command(hass, ws_get_data)
+    websocket_api.async_register_command(hass, ws_export)
     websocket_api.async_register_command(hass, ws_save_note)
     websocket_api.async_register_command(hass, ws_set_label)
     for handler in (ws_page_create, ws_page_update, ws_page_delete):
@@ -494,6 +536,22 @@ async def ws_set_label(hass: HomeAssistant, connection: websocket_api.ActiveConn
         return
     connection.send_result(msg["id"], result)
 
+
+
+@websocket_api.websocket_command({vol.Required("type"): "ha_auto_wiki/export"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_export(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Wiki als ZIP (Base64) für den Download im Panel."""
+    managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]
+    if not managers:
+        connection.send_error(msg["id"], "not_loaded", "Auto Wiki is not set up")
+        return
+    data = await managers[0].async_export(to_file=False)
+    if len(data) > 3_000_000:
+        connection.send_error(msg["id"], "too_large", "Export too large for the panel, use the ha_auto_wiki.export service")
+        return
+    connection.send_result(msg["id"], {"filename": f"ha-auto-wiki-{dt_util.now().strftime('%Y-%m-%d')}.zip", "data": base64.b64encode(data).decode("ascii")})
 
 
 def _custom_ws(schema_extra: dict[Any, Any], name: str):
