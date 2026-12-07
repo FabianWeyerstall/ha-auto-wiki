@@ -101,13 +101,13 @@ def test_tree_toc_decorate_and_local_graph():
       const html='<h1>A</h1><p>Status: an</p><h2>Kurz gesagt</h2><p>Text</p><h2>Wann läuft sie?</h2><p>x</p><h2>Technische Details</h2><p>t</p>';
       const dec=m.decoratePage(html,pages[2],(k)=>m.UI.de[k]||k);
       console.log(JSON.stringify({topics:tree.topics.map(t=>[t.title,t.path,t.count,t.children.length]),tech:tree.tech.map(t=>t.path),
-        toc:m.sectionToc(dec).map(i=>i.title),chips:(dec.match(/chip-s/g)||[]).length,sum:dec.includes("sumcard"),tiles:dec.includes("flowtiles"),
+        toc:m.sectionToc(dec).filter(i=>!i.hidden).map(i=>i.title),chips:(dec.match(/chip-s/g)||[]).length,sum:dec.includes("sumcard"),tiles:dec.includes("flowtiles"),
         folds:(dec.match(/<details class="fold">/g)||[]).length,status:dec.includes("Status: an"),
         lg:m.localGraph(graph,"BBQ").neighbors.length}))''')
     d = json.loads(out)
     assert d["topics"] == [["BBQ", "projects/bbq.md", 1, 1]] and d["tech"] == ["technical/unassigned.md"]
     assert d["chips"] == 3 and d["sum"] and d["tiles"] and d["folds"] == 2 and not d["status"]
-    assert "Kurz gesagt" not in d["toc"] and "Technische Details" in d["toc"] and d["lg"] == 1
+    assert d["toc"] == ["Kurz gesagt", "Wann läuft sie?", "Technische Details"] and d["lg"] == 1
 
 
 def test_topic_expand_never_navigates_to_the_map():
@@ -127,3 +127,15 @@ def test_diagram_target_and_no_duplicate_tab_entries_in_tree():
         m.nodeTarget({kind:"topic",title:"Ohne Seite",path:"overview/topics.md"},pages),
         m.nodeTarget({kind:"dashboard",title:"Grill"},pages), m.nodeTarget({kind:"device",title:"x"},pages)]))''')
     assert json.loads(out) == [["overview/big-picture.md"], "projects/bbq.md", "overview/topics.md#ohne-seite", "dashboards/d.md", None]
+
+
+def test_sections_can_be_hidden_and_link_lists_become_chips_and_tiles():
+    out = _node(r'''
+      const html='<h1>A</h1><h2>Zweck</h2><p>x</p><h2>Eigenheiten</h2><p>y</p>';
+      const dec=m.decoratePage(html,{meta:{}},(k)=>k,["eigenheiten"]);
+      const md=m.renderMarkdown("- [A](a.md)\n- [B](b.md)\n\n- [C](c.md) – Text\n- [D](d.md)\n\n- einfach\n- text");
+      console.log(JSON.stringify({toc:m.sectionToc(dec),hid:dec.includes('data-sec="eigenheiten" data-title="Eigenheiten" hidden'),
+        chips:(md.match(/class="lchips"/g)||[]).length,tiles:(md.match(/class="ltile"/g)||[]).length,plain:md.includes("<ul>")}))''')
+    d = json.loads(out)
+    assert d["toc"] == [{"id": "zweck", "title": "Zweck", "hidden": False}, {"id": "eigenheiten", "title": "Eigenheiten", "hidden": True}]
+    assert d["hid"] and d["chips"] == 1 and d["tiles"] == 2 and d["plain"]

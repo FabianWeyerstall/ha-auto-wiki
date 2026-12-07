@@ -12,6 +12,9 @@ Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2
 - Nicht zuordenbare IDs stehen nur noch auf der Seite „Technik › Nicht zugeordnet“ (mit Verweis, wo sie vorkommen).
 - Themenseiten zeigen einen kleinen Verbindungs-Graphen, Klick springt zur Seite.
 - KI-Erklärungen gehen nie mehr verloren: der Cache wird nicht mehr aufgeräumt, und ändert sich eine Automation, bleibt die letzte Erklärung sichtbar (als „veraltet“ markiert), bis eine neue da ist.
+- Seitenleiste: Oberpunkte (Zuhause, Themen, Bereiche, Integrationen, Dashboards, Glossar, Technik) mit Icon, fett und einklappbar; der Bereich und der Eintrag, in dem du gerade bist, sind farbig mit Balken markiert, auch wenn der Bereich eingeklappt ist. Ein-/Ausgeklapptes bleibt gespeichert.
+- Ansicht anpassen: Pro Seite einen Knopf „Ansicht anpassen“, mit dem man Abschnitte (Kurzfassung, Eigenheiten, Verbindungen, Technische Details …) ein- und ausblendet. Gilt für alle Seiten, bleibt im Browser gespeichert, das Inhaltsverzeichnis passt sich an. Die zuletzt gelesene Seite wird gemerkt.
+- Listen, die nur aus Verweisen bestehen, erscheinen als Chips, mit Beschreibung als Kacheln.
 - Diagramm: „Wiki-Seite öffnen“ führt bei einem Thema zur Themenseite (sonst zum Abschnitt in der Landkarte), bei Dashboards und Bereichen zur passenden Seite. Themen-Landkarte und Tagesablauf stehen nicht mehr doppelt im Seitenbaum, sie bleiben im Reiter „Landkarte“.
 - Seitenbaum: Aufklappen eines Themas navigiert nicht mehr zur Landkarte, nur der Titel öffnet die Themenseite.
 - Der Chip „Hinweise“ heißt jetzt „Eigenheiten“, hat eine Erklärung als Tooltip und springt zum Abschnitt.
@@ -23,6 +26,9 @@ Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2
 - Unassignable IDs now only appear on "Technical › Unassigned" (with where they are used).
 - Topic pages show a small connections graph; click jumps to the page.
 - AI explanations are never lost any more: the cache is no longer pruned, and when an automation changes the last explanation stays visible (marked "outdated") until a new one exists.
+- Sidebar: top-level items (Home, Topics, Areas, Integrations, Dashboards, Glossary, Technical) with icon, bold and collapsible; the section and entry you are in are highlighted with a bar, even when the section is collapsed. Expanded/collapsed state is remembered.
+- Customize view: a "Customize view" button per page to show or hide sections (summary, quirks, connections, technical details …). Applies to all pages, is stored in the browser, and the table of contents follows. The last page read is remembered.
+- Lists that only consist of links appear as chips, with a description as tiles.
 - Diagram: "Open wiki page" leads to the topic page for a topic (otherwise to its section in the map), and to the matching page for dashboards and areas. Topic map and daily routine are no longer duplicated in the page tree; they stay in the "Map" tab.
 - Page tree: expanding a topic no longer jumps to the map; only the title opens the topic page.
 - The "notes" chip is now called "quirks", has an explanatory tooltip and jumps to the section.
