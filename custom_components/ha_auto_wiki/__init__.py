@@ -143,7 +143,14 @@ class WikiManager:
         if not self.ai.usable:
             return None
         entry = self.ai_cache.get(item.path, content_hash(item, self.language, self.ai))
-        return (entry["text"], entry.get("model", self.ai.model), entry.get("ts", "")) if entry else None
+        if entry:
+            return entry["text"], entry.get("model", self.ai.model), entry.get("ts", "")
+        # Keine Erklärung verlieren: die letzte bleibt sichtbar, als veraltet markiert, bis eine neue da ist.
+        old = self.ai_cache.get_any(item.path)
+        if old:
+            stale = Translator(self.language)("ai_stale")
+            return old["text"], old.get("model", self.ai.model), f"{old.get('ts', '')}, {stale}"
+        return None
 
     def current_explanation(self, path: str) -> str | None:
         entry = self.ai_index.get(path)
@@ -217,7 +224,7 @@ class WikiManager:
         now = dt_util.utcnow().timestamp()
         self._secrets = secrets
         self.ai_index = {i.path: (i, content_hash(i, self.language, self.ai)) for i in inputs}
-        self.ai_cache.prune({i.path for i in inputs})
+        # Kein Aufräumen des Caches: ein unvollständiger Snapshot (z. B. beim Start) darf Erklärungen nie löschen.
         missing = []
         for item in inputs:
             digest = content_hash(item, self.language, self.ai)

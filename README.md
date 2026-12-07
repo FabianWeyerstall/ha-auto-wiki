@@ -88,6 +88,10 @@ Das Repository muss öffentlich sein, damit HACS es laden kann.
 
 Manuell geht es auch: Ordner `custom_components/ha_auto_wiki` nach `/config/custom_components/` kopieren und neu starten.
 
+### Vorabversionen testen
+
+Neue Layouts werden zuerst als Vorabversion (Tag `v<Version>-design.<Nr>`) bereitgestellt. In HACS: Repository öffnen, ⋮, „Erneut herunterladen“, „Betaversionen anzeigen“ einschalten und die Vorabversion wählen. Nur Panel-Änderungen brauchen keinen Neustart: Datei `frontend/ha-auto-wiki-panel.js` ersetzen und den Browser hart neu laden. Änderungen an Python-Dateien brauchen einen Neustart des HA-Kerns.
+
 ## Benutzung
 
 - Das Wiki wird kurz nach dem Start erzeugt und danach **automatisch**, sobald Automationen, Skripte, Dashboards, Entitäten, Geräte, Bereiche oder Labels geändert werden. Mehrere Änderungen innerhalb von 10 Sekunden werden gebündelt.

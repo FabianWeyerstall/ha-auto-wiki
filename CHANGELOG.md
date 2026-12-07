@@ -3,6 +3,30 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.2.5
+
+**Deutsch** (Design-Test, Branch `design-v2`)
+- Neues Layout: Seitenbaum links (Zuhause, Themen mit Zähler, weitere Seiten, Technik), „Auf dieser Seite“ rechts, Strg+K für die Suche.
+- Seitenkopf mit Chips (an/aus, zuletzt ausgelöst, Label, Hinweise), Kurzfassung als farbige Karte, Ablauf als Kacheln „Wenn → Und nur wenn → Dann“, Technik eingeklappt.
+- Handy: Suche oben fest, ☰ öffnet den Seitenbaum, „Auf dieser Seite“ als Auswahlfeld, Kacheln untereinander.
+- Nicht zuordenbare IDs stehen nur noch auf der Seite „Technik › Nicht zugeordnet“ (mit Verweis, wo sie vorkommen).
+- Themenseiten zeigen einen kleinen Verbindungs-Graphen, Klick springt zur Seite.
+- KI-Erklärungen gehen nie mehr verloren: der Cache wird nicht mehr aufgeräumt, und ändert sich eine Automation, bleibt die letzte Erklärung sichtbar (als „veraltet“ markiert), bis eine neue da ist.
+- Diagramm: „Wiki-Seite öffnen“ führt bei einem Thema zur Themenseite (sonst zum Abschnitt in der Landkarte), bei Dashboards und Bereichen zur passenden Seite. Themen-Landkarte und Tagesablauf stehen nicht mehr doppelt im Seitenbaum, sie bleiben im Reiter „Landkarte“.
+- Seitenbaum: Aufklappen eines Themas navigiert nicht mehr zur Landkarte, nur der Titel öffnet die Themenseite.
+- Der Chip „Hinweise“ heißt jetzt „Eigenheiten“, hat eine Erklärung als Tooltip und springt zum Abschnitt.
+
+**English** (design test, branch `design-v2`)
+- New layout: page tree on the left (Home, Topics with counts, more pages, Technical), "On this page" on the right, Ctrl+K for search.
+- Page header with chips (on/off, last triggered, label, notes), summary as a coloured card, flow as tiles "When → Only if → Then", technical parts collapsed.
+- Phone: search fixed at the top, ☰ opens the page tree, "On this page" as a select, tiles stacked.
+- Unassignable IDs now only appear on "Technical › Unassigned" (with where they are used).
+- Topic pages show a small connections graph; click jumps to the page.
+- AI explanations are never lost any more: the cache is no longer pruned, and when an automation changes the last explanation stays visible (marked "outdated") until a new one exists.
+- Diagram: "Open wiki page" leads to the topic page for a topic (otherwise to its section in the map), and to the matching page for dashboards and areas. Topic map and daily routine are no longer duplicated in the page tree; they stay in the "Map" tab.
+- Page tree: expanding a topic no longer jumps to the map; only the title opens the topic page.
+- The "notes" chip is now called "quirks", has an explanatory tooltip and jumps to the section.
+
 ## 0.2.4
 
 **Deutsch**

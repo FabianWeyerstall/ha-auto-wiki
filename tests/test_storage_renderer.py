@@ -374,7 +374,7 @@ def test_message_templates_are_humanised():
     assert "Fühler 1 hat [Grill Fühler 1] °C erreicht!" in text.split("## Technische Details")[0]
 
 
-def test_unknown_entity_ids_are_collapsed_not_listed_as_rows():
+def test_unknown_entity_ids_are_summarised_not_listed_as_rows():
     from custom_components.ha_auto_wiki.renderer_markdown import MarkdownRenderer
 
     from .mock_data import snapshot
@@ -383,5 +383,17 @@ def test_unknown_entity_ids_are_collapsed_not_listed_as_rows():
     known = next(iter(renderer.s.entities))
     lines = renderer.entity_table({known, "sensor.gibt_es_nicht"})
     text = "\n".join(lines)
-    assert "<details><summary>Nicht zuordenbar (1)</summary>" in text or "Unassigned (1)" in text
+    assert "Nicht zuordenbare IDs: 1" in text and "<details>" not in text
     assert not any(line.startswith("|") and "gibt_es_nicht" in line for line in lines)
+
+
+def test_item_pages_carry_meta_and_unassigned_page_exists():
+    from custom_components.ha_auto_wiki.renderer_markdown import MarkdownRenderer
+
+    from .mock_data import snapshot
+
+    pages = {p.path: p for p in MarkdownRenderer(snapshot()).render()}
+    metas = [p.meta for p in pages.values() if p.kind == "automation" and p.meta]
+    assert metas and all("flow" in m and "labels" in m for m in metas)
+    assert any(m["flow"]["then"] for m in metas)
+    assert "technical/unassigned.md" in pages and pages["technical/unassigned.md"].kind == "index"

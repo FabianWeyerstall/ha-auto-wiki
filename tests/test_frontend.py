@@ -87,3 +87,43 @@ def test_editor_texts_in_both_languages():
 def test_diagram_stage_has_guaranteed_height_and_fullscreen():
     src = PANEL.read_text(encoding="utf-8")
     assert "min-height:max(500px" in src and 'id="zfull"' in src and "position:absolute; inset:0" in src
+
+
+def test_tree_toc_decorate_and_local_graph():
+    out = _node(r'''
+      const pages=[{path:"overview/big-picture.md",title:"Big",kind:"overview",text:""},{path:"projects/bbq.md",title:"BBQ",kind:"project",text:""},
+        {path:"automations/a.md",title:"A",kind:"automation",text:"",meta:{state:"on",state_text:"an",labels:["BBQ"],warnings:2,
+          flow:{when:["wenn x"],only_if:[],then:["tue y"]}}},{path:"technical/unassigned.md",title:"Nicht zugeordnet",kind:"index",text:""},
+        {path:"areas/k.md",title:"Küche",kind:"area",text:""}];
+      const graph={nodes:[{id:"topic:l",kind:"topic",title:"BBQ",path:"overview/topics.md"},{id:"automation:a",kind:"automation",title:"A",path:"automations/a.md"}],
+        edges:[{source:"topic:l",target:"automation:a",rel:"contains"}]};
+      const tree=m.buildTree(pages,graph);
+      const html='<h1>A</h1><p>Status: an</p><h2>Kurz gesagt</h2><p>Text</p><h2>Wann läuft sie?</h2><p>x</p><h2>Technische Details</h2><p>t</p>';
+      const dec=m.decoratePage(html,pages[2],(k)=>m.UI.de[k]||k);
+      console.log(JSON.stringify({topics:tree.topics.map(t=>[t.title,t.path,t.count,t.children.length]),tech:tree.tech.map(t=>t.path),
+        toc:m.sectionToc(dec).map(i=>i.title),chips:(dec.match(/chip-s/g)||[]).length,sum:dec.includes("sumcard"),tiles:dec.includes("flowtiles"),
+        folds:(dec.match(/<details class="fold">/g)||[]).length,status:dec.includes("Status: an"),
+        lg:m.localGraph(graph,"BBQ").neighbors.length}))''')
+    d = json.loads(out)
+    assert d["topics"] == [["BBQ", "projects/bbq.md", 1, 1]] and d["tech"] == ["technical/unassigned.md"]
+    assert d["chips"] == 3 and d["sum"] and d["tiles"] and d["folds"] == 2 and not d["status"]
+    assert "Kurz gesagt" not in d["toc"] and "Technische Details" in d["toc"] and d["lg"] == 1
+
+
+def test_topic_expand_never_navigates_to_the_map():
+    out = _node(r'''console.log(JSON.stringify([m.isTopicNav("overview/topics.md"), m.isTopicNav("projects/bbq.md"), m.isTopicNav("")]))''')
+    assert json.loads(out) == [False, True, False]
+    src = PANEL.read_text(encoding="utf-8")
+    assert 'data-toggle=' in src and "Aufklappen navigiert nie" in src
+
+
+def test_diagram_target_and_no_duplicate_tab_entries_in_tree():
+    out = _node(r'''
+      const pages=[{path:"overview/big-picture.md",title:"Big",kind:"overview"},{path:"overview/topics.md",title:"Themen",kind:"overview"},
+        {path:"overview/day.md",title:"Tag",kind:"overview"},{path:"projects/bbq.md",title:"BBQ",kind:"project"},{path:"dashboards/d.md",title:"Grill",kind:"dashboard"}];
+      const tree=m.buildTree(pages,{nodes:[],edges:[]});
+      console.log(JSON.stringify([tree.home.map(h=>h.path),
+        m.nodeTarget({kind:"topic",title:"BBQ",path:"overview/topics.md"},pages),
+        m.nodeTarget({kind:"topic",title:"Ohne Seite",path:"overview/topics.md"},pages),
+        m.nodeTarget({kind:"dashboard",title:"Grill"},pages), m.nodeTarget({kind:"device",title:"x"},pages)]))''')
+    assert json.loads(out) == [["overview/big-picture.md"], "projects/bbq.md", "overview/topics.md#ohne-seite", "dashboards/d.md", None]
