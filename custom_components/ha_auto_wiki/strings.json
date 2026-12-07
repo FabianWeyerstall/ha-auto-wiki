@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Set up Auto Wiki",
+        "description": "Generates a wiki of your Home Assistant installation as Markdown files under /config/<folder>.",
+        "data": {
+          "language": "Wiki language",
+          "output_dir": "Output folder (relative to /config)",
+          "show_panel": "Show the wiki in the sidebar"
+        },
+        "data_description": {
+          "output_dir": "For example “wiki”. Must be inside /config."
+        }
+      }
+    },
+    "error": {
+      "invalid_output_dir": "Please enter a sub folder of /config, e.g. “wiki”."
+    },
+    "abort": {
+      "already_configured": "Auto Wiki is already set up.",
+      "single_instance_allowed": "Auto Wiki is already set up."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Auto Wiki options",
+        "data": {
+          "language": "Wiki language",
+          "output_dir": "Output folder (relative to /config)",
+          "show_panel": "Show the wiki in the sidebar"
+        }
+      }
+    },
+    "error": {
+      "invalid_output_dir": "Please enter a sub folder of /config, e.g. “wiki”."
+    }
+  },
+  "selector": {
+    "language": {
+      "options": {
+        "de": "German",
+        "en": "English"
+      }
+    }
+  },
+  "services": {
+    "rebuild_now": {
+      "name": "Rebuild wiki now",
+      "description": "Regenerates all wiki pages immediately instead of waiting for the next change."
+    }
+  }
+}

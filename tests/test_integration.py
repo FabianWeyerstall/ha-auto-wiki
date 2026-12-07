@@ -1,0 +1,162 @@
+"""End-to-end mit einer echten (Test-)Home-Assistant-Instanz."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers import entity_registry as er, label_registry as lr
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+
+from custom_components.ha_auto_wiki import collector, ws_get_data
+from custom_components.ha_auto_wiki.const import DOMAIN
+
+from .mock_data import bbq_dashboard
+
+AUTOMATIONS = [
+    {
+        "id": "bbq_ziel_1",
+        "alias": "BBQ: Fühler 1 Ziel erreicht",
+        "triggers": [{"trigger": "numeric_state", "entity_id": "sensor.grill_fuehler_1", "above": "input_number.bbq_ziel_1"}],
+        "actions": [{"action": "script.bbq_alarm_quittieren"}],
+    },
+    {
+        "id": "garage_hook",
+        "alias": "Garage per Webhook",
+        "triggers": [{"trigger": "webhook", "webhook_id": "geheimer-hook-4711", "local_only": True}],
+        "actions": [{"delay": 1}],
+    },
+]
+
+
+class FakeDashboard:
+    def __init__(self, title, config):
+        self.config = {"title": title}
+        self._config = config
+        self.mode = "storage"
+
+    async def async_load(self, force):
+        return self._config
+
+
+class FakeLovelace:
+    def __init__(self):
+        dash = bbq_dashboard()
+        self.dashboards = {dash.url_path: FakeDashboard(dash.title, dash.config)}
+
+
+@pytest.fixture
+async def ha(hass: HomeAssistant, tmp_path: Path):
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "secrets.yaml").write_text("hook: geheimer-hook-4711\n", encoding="utf-8")
+    # Frontend/HTTP sind in der Testumgebung nicht verfügbar: als geladen markieren.
+    for comp in ("http", "frontend", "panel_custom", "websocket_api"):
+        hass.config.components.add(comp)
+    hass.states.async_set("sensor.grill_fuehler_1", "21.5", {"friendly_name": "Grill Fühler 1"})
+    hass.states.async_set("input_number.bbq_ziel_1", "92", {"friendly_name": "Zieltemperatur Fühler 1"})
+    assert await async_setup_component(hass, "automation", {"automation": AUTOMATIONS})
+    assert await async_setup_component(hass, "script", {"script": {"bbq_alarm_quittieren": {
+        "alias": "BBQ Alarm quittieren", "sequence": [{"action": "input_boolean.turn_off", "target": {"entity_id": "input_boolean.bbq_alarm_1"}}],
+    }}})
+    await hass.async_block_till_done()
+    hass.data["lovelace"] = FakeLovelace()
+
+    label = lr.async_get(hass).async_create("BBQ")
+    ent_reg = er.async_get(hass)
+    entry = ent_reg.async_get("automation.bbq_fuhler_1_ziel_erreicht")
+    assert entry is not None
+    ent_reg.async_update_entity(entry.entity_id, labels={label.label_id})
+    return hass
+
+
+async def _setup_entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(domain=DOMAIN, data={"language": "de", "output_dir": "wiki", "show_panel": False})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def test_rebuild_service_writes_wiki(ha: HomeAssistant, tmp_path: Path):
+    await _setup_entry(ha)
+    await ha.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+
+    wiki = tmp_path / "wiki"
+    page = wiki / "automations" / "bbq-ziel-1.md"
+    assert page.exists()
+    text = page.read_text(encoding="utf-8")
+    assert "wenn **Grill Fühler 1** über **Zieltemperatur Fühler 1** steigt" in text
+    assert "[BBQ](../projects/bbq.md)" in text
+    assert "[BBQ Grill](../dashboards/dashboard-bbq.md)" in text
+    assert (wiki / "scripts" / "bbq-alarm-quittieren.md").exists()
+    assert (wiki / "dashboards" / "dashboard-bbq.md").exists()
+
+    hook = (wiki / "automations" / "garage-hook.md").read_text(encoding="utf-8")
+    assert "geheimer-hook-4711" not in hook
+
+    # Websocket-Daten für das Panel
+    connection = MagicMock()
+    ws_get_data(ha, connection, {"id": 1, "type": "ha_auto_wiki/data"})
+    result = connection.send_result.call_args[0][1]
+    paths = {p["path"] for p in result["pages"]}
+    assert "automations/bbq-ziel-1.md" in paths
+    assert result["language"] == "de"
+
+
+async def test_notes_survive_rebuild(ha: HomeAssistant, tmp_path: Path):
+    await _setup_entry(ha)
+    await ha.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    page = tmp_path / "wiki" / "automations" / "bbq-ziel-1.md"
+    page.write_text(page.read_text(encoding="utf-8").replace("_Hier eigene Notizen", "Fühler 1 misst 3 °C zu hoch. _Hier eigene Notizen"), encoding="utf-8")
+    await ha.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    assert "Fühler 1 misst 3 °C zu hoch." in page.read_text(encoding="utf-8")
+
+
+async def test_events_are_debounced(ha: HomeAssistant):
+    await _setup_entry(ha)
+    real = collector.async_collect
+    calls = 0
+
+    async def counting(*args, **kwargs):
+        nonlocal calls
+        calls += 1
+        return await real(*args, **kwargs)
+
+    # Start-Lauf abwarten
+    async_fire_time_changed(ha, dt_util.utcnow() + timedelta(seconds=11))
+    await ha.async_block_till_done()
+
+    with patch("custom_components.ha_auto_wiki.async_collect", side_effect=counting):
+        for _ in range(5):
+            ha.bus.async_fire("automation_reloaded")
+            ha.bus.async_fire("entity_registry_updated", {"action": "update", "entity_id": "sensor.x"})
+        await ha.async_block_till_done()
+        assert calls == 0
+        async_fire_time_changed(ha, dt_util.utcnow() + timedelta(seconds=11))
+        await ha.async_block_till_done()
+        assert calls == 1
+
+
+async def test_config_flow(hass: HomeAssistant):
+    for comp in ("http", "frontend", "panel_custom", "websocket_api"):
+        hass.config.components.add(comp)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    assert result["type"] is FlowResultType.FORM
+    with patch("custom_components.ha_auto_wiki.async_setup_entry", return_value=True):
+        bad = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"language": "de", "output_dir": "../etc", "show_panel": False}
+        )
+        assert bad["errors"] == {"output_dir": "invalid_output_dir"}
+        ok = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"language": "en", "output_dir": "/wiki/", "show_panel": False}
+        )
+    assert ok["type"] is FlowResultType.CREATE_ENTRY
+    assert ok["data"]["output_dir"] == "wiki"

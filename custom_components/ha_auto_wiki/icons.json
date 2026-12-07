@@ -1,0 +1,7 @@
+{
+    "services": {
+        "rebuild_now": {
+            "service": "mdi:book-refresh"
+        }
+    }
+}

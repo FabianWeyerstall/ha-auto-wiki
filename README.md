@@ -1,2 +1,90 @@
-# ha-auto-wiki
-Wiki for Hom Assistent 
+# Auto Wiki für Home Assistant (`ha_auto_wiki`)
+
+> **Status: erster Entwurf (0.1.0).** Ein Blueprint zum Ausprobieren und gemeinsamen Weiterentwickeln, keine fertige Version.
+
+Auto Wiki erzeugt aus deiner Home-Assistant-Installation ein **verständliches, selbstaktualisierendes Wiki**, damit jemand anderes (oder du in einem Jahr) versteht, was die Installation macht und wie man sie weiterführt. Alles läuft **100 % lokal**, ohne KI/LLM zur Laufzeit: Die Texte entstehen deterministisch aus den Registries und den geladenen Konfigurationen.
+
+_English: Auto Wiki turns your Home Assistant setup into a self-updating Markdown wiki with plain-language explanations of automations, scripts and dashboards. German and English output._
+
+## Was drin ist
+
+| Bereich | Was das Wiki zeigt |
+|---|---|
+| **Automationen** | Eine Seite pro Automation (Dateiname = Automation-ID, bleibt beim Umbenennen stabil): Zweck (Beschreibung), „Kurz gesagt“-Satz, Auslöser, Bedingungen und Ablauf in Klartext, Eigenheiten, beteiligte Entitäten mit Bereich und Integration, zugehörige Dashboards, YAML zum Aufklappen |
+| **Skripte** | Wie Automationen, plus Übergabeparameter (`fields`) und „Wird aufgerufen von“ |
+| **Eigenheiten** | Modus (`single`/`restart`/`queued`/`parallel`), Trigger-IDs, `choose`/`if`, `delay`/`wait_*`, `for:`-Dauern, Templates, Schleifen, `continue_on_error`, deaktivierte Schritte, genutzte Helfer, aufgerufene Skripte, Blueprints |
+| **Dashboards** | Tabs, Sections und Karten (auch verschachtelt und Custom Cards), Tippen/Halten-Aktionen, Sichtbarkeitsregeln und bedingte Karten, plus alle zugehörigen Automationen und Skripte |
+| **Projekte (Labels)** | Eine Seite pro HA-Label, z. B. „BBQ“: alles, was das Label trägt, plus Automationen, die mit diesen Entitäten arbeiten |
+| **Bereiche / Integrationen** | Geräte, Entitäten und betroffene Automationen pro Raum bzw. Integration |
+| **Seitenleiste** | Panel „Wiki“ (nur Admins) mit Volltextsuche und Filter nach Seitentyp, Button „Neu erzeugen“ |
+
+### Wie Dashboards und Automationen zusammengeführt werden
+
+1. **Labels sind die explizite Projektzuordnung.** Trägt eine Automation das Label „BBQ“ und passt das Label zum Dashboard (Name steckt im Titel/der URL, z. B. „BBQ Grill“, oder mindestens ein Drittel der Dashboard-Entitäten trägt es), gehört sie sicher dazu.
+2. **Sonst entscheidet die gemeinsame Entitäts-Menge, gewichtet:** Helfer (`input_*`, `timer`, `schedule`, `counter`) und Skripte zählen doppelt, normale Entitäten einfach, `sun.sun`, `person.*`, `zone.*`, `device_tracker.*` und `weather.*` kaum. Nur „nutzt auch die Sonne“ reicht also nicht für eine Zuordnung.
+
+Tipp: Gib allen Teilen eines großen Eigenbaus (Dashboard-Entitäten, Automationen, Skripte) dasselbe Label. Dann bekommt das Projekt eine eigene Seite unter „Projekte“.
+
+### Deine Notizen bleiben erhalten
+
+Jede Seite endet mit `## Notizen`. Alles, was du dort hineinschreibst, bleibt beim Neu-Generieren erhalten (auch wenn du die Sprache wechselst). Verschwindet eine Automation, wird ihre Seite gelöscht, außer sie enthält Notizen: dann wandert sie nach `wiki/_verwaist/`. Dateien, die nicht von Auto Wiki stammen, werden nie angefasst.
+
+### Datenschutz
+
+- Werte aus `secrets.yaml` werden auf jeder Seite durch `***` ersetzt (Home Assistant hat `!secret` beim Laden schon aufgelöst, daher dieser Schritt).
+- Zusätzlich werden Zeilen mit `password`, `token`, `api_key`, `webhook_id` u. Ä. geschwärzt; Webhook-IDs erscheinen auch im Klartext nie.
+- Das Panel ist nur für Admins sichtbar.
+
+## Installation über HACS (Custom Repository)
+
+1. In Home Assistant **HACS** öffnen.
+2. Oben rechts **⋮ → Benutzerdefinierte Repositories**.
+3. Repository: `https://github.com/FabianWeyerstall/ha-auto-wiki`, Typ: **Integration**, **Hinzufügen**.
+4. In HACS nach **Auto Wiki** suchen, **Herunterladen**.
+5. Home Assistant **neu starten**.
+6. **Einstellungen → Geräte & Dienste → Integration hinzufügen → „Auto Wiki“**. Sprache, Ausgabeordner (Standard `wiki`, also `/config/wiki`) und Seitenleiste wählen.
+
+Das Repository muss öffentlich sein, damit HACS es laden kann.
+
+Manuell geht es auch: Ordner `custom_components/ha_auto_wiki` nach `/config/custom_components/` kopieren und neu starten.
+
+## Benutzung
+
+- Das Wiki wird kurz nach dem Start erzeugt und danach **automatisch**, sobald Automationen, Skripte, Dashboards, Entitäten, Geräte, Bereiche oder Labels geändert werden. Mehrere Änderungen innerhalb von 10 Sekunden werden gebündelt.
+- Sofort neu erzeugen: Dienst **`ha_auto_wiki.rebuild_now`** oder Button im Panel.
+- Die Markdown-Dateien liegen unter `/config/wiki/` (Startseite `index.md`) und lassen sich z. B. mit dem File-Editor, VS Code oder Obsidian lesen.
+
+```
+wiki/
+├── index.md
+├── automations/   index.md + <automation-id>.md
+├── scripts/       index.md + <script-id>.md
+├── dashboards/    index.md + <url>.md
+├── projects/      index.md + <label>.md
+├── areas/         index.md + <bereich>.md
+└── integrations/  index.md + <domain>.md
+```
+
+## Aufbau des Codes
+
+| Datei | Aufgabe |
+|---|---|
+| `collector.py` | Liest Registries, geladene Automationen/Skripte (`raw_config`) und Lovelace-Dashboards in ein HA-unabhängiges `Snapshot` |
+| `explain.py` | Klartext für Auslöser, Bedingungen und Aktionen (alte und neue Syntax) |
+| `quirks.py` | Eigenheiten-Scanner und Entitäts-Extraktion (inkl. Templates) |
+| `dashboards.py` | Karten-Analyse und gewichtete Zuordnung von Automationen/Skripten |
+| `renderer_markdown.py` | Erzeugt alle Seiten |
+| `storage.py` | Schreibt Dateien (im Executor), erhält Notizen, schwärzt Geheimnisse, räumt auf |
+| `i18n.py` | Alle Texte auf Deutsch und Englisch |
+| `frontend/ha-auto-wiki-panel.js` | Seitenleisten-Panel ohne Build-Schritt |
+
+Tests: `pip install -r requirements_test.txt && pytest`. Die Mock-Daten in `tests/mock_data.py` bilden ein Grillthermometer-Projekt mit 4 Fühlern, Zielwert-Helfern, Alarm-Schaltern, Automationen und Dashboard nach.
+
+## Bewusst noch nicht drin (Runde 2)
+
+- Energie-Dashboard (`.storage/energy`)
+- ESPHome-Konfigurationen, `python_scripts`, AppDaemon/Pyscript
+- Supervisor-Add-ons
+- Template-Sensoren und Packages als eigene Seiten
+- DokuWiki-Ausgabe
+- Filter nach Bereich/Label im Panel

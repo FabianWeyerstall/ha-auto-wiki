@@ -1,0 +1,54 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "title": "Auto Wiki einrichten",
+        "description": "Erzeugt ein Wiki deiner Home-Assistant-Installation als Markdown-Dateien unter /config/<Ordner>.",
+        "data": {
+          "language": "Sprache des Wikis",
+          "output_dir": "Ausgabeordner (relativ zu /config)",
+          "show_panel": "Wiki in der Seitenleiste anzeigen"
+        },
+        "data_description": {
+          "output_dir": "Zum Beispiel „wiki“. Muss innerhalb von /config liegen."
+        }
+      }
+    },
+    "error": {
+      "invalid_output_dir": "Bitte einen Unterordner von /config angeben, z. B. „wiki“."
+    },
+    "abort": {
+      "already_configured": "Auto Wiki ist bereits eingerichtet.",
+      "single_instance_allowed": "Auto Wiki ist bereits eingerichtet."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Auto Wiki Optionen",
+        "data": {
+          "language": "Sprache des Wikis",
+          "output_dir": "Ausgabeordner (relativ zu /config)",
+          "show_panel": "Wiki in der Seitenleiste anzeigen"
+        }
+      }
+    },
+    "error": {
+      "invalid_output_dir": "Bitte einen Unterordner von /config angeben, z. B. „wiki“."
+    }
+  },
+  "selector": {
+    "language": {
+      "options": {
+        "de": "Deutsch",
+        "en": "Englisch"
+      }
+    }
+  },
+  "services": {
+    "rebuild_now": {
+      "name": "Wiki jetzt neu erzeugen",
+      "description": "Erzeugt alle Wiki-Seiten sofort neu, ohne auf die nächste Änderung zu warten."
+    }
+  }
+}
