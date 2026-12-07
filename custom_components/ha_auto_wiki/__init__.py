@@ -45,6 +45,7 @@ from .const import (
     SERVICE_REBUILD_NOW,
     WS_TYPE_DATA,
 )
+from .access import admin_only
 from .export import build_zip, write_export
 from .history import HISTORY_KEY, HISTORY_VERSION, diff, fingerprint, merge_log
 from .i18n import TEXTS, Translator
@@ -133,10 +134,12 @@ class WikiManager:
             await self._seed_emergency_page()
         custom = await hass.async_add_executor_job(load_custom_pages, str(self.output_dir))
         self.custom = {c.path: c for c in custom}
+        self.hist["rebaseline"] = self.hist.get("version") != VERSION
         pages, ai_inputs, graph, unlabeled = await hass.async_add_executor_job(
             _render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None, custom, self.hist
         )
         self.hist["hashes"] = self.hist["new_hashes"]
+        self.hist["version"] = VERSION
         custom_pages = [p for p in pages if p.kind == "custom"]
         pages = [p for p in pages if p.kind != "custom"]  # eigene Seiten schreibt der Generator nie
         placeholders = tuple(TEXTS[lang]["notes_placeholder"] for lang in TEXTS)
@@ -224,7 +227,7 @@ class WikiManager:
         await self._hist_save()
 
     async def _hist_save(self) -> None:
-        keys = ("hashes", "log", "since", "emergency_seeded", "notes_ts", "setup")
+        keys = ("hashes", "log", "since", "emergency_seeded", "notes_ts", "setup", "version")
         await self._hist_store.async_save({k: self.hist[k] for k in keys if k in self.hist})
 
     def _mark_outdated_notes(self, pages: list[Page], placeholders: tuple[str, ...]) -> None:
@@ -447,7 +450,8 @@ def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None, 
         volatile = {snapshot.generated_at} | {str(p.meta.get("last_triggered") or "") for p in pages}
         current = fingerprint(pages, volatile)
         prev = hist.get("hashes")
-        new = diff(prev, current, snapshot.generated_at) if prev is not None else []
+        # Nach einem Update von Auto Wiki sehen alle Seiten anders aus: das ist keine Änderung am System.
+        new = diff(prev, current, snapshot.generated_at) if prev is not None and not hist.get("rebaseline") else []
         hist["new_hashes"] = current
         hist["log"] = merge_log(hist.get("log", []), new)
         hist.setdefault("since", snapshot.generated_at)
@@ -468,7 +472,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         for manager in hass.data.get(DOMAIN, {}).values():
             await manager.async_rebuild()
 
-    hass.services.async_register(DOMAIN, SERVICE_REBUILD_NOW, _rebuild_now, schema=vol.Schema({}))
+    hass.services.async_register(DOMAIN, SERVICE_REBUILD_NOW, admin_only(hass, _rebuild_now), schema=vol.Schema({}))
 
     async def _set_label(call: ServiceCall) -> dict[str, str]:
         managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]
@@ -488,7 +492,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         return {"labelled": done, "failed": failed}  # type: ignore[dict-item]
 
     hass.services.async_register(
-        DOMAIN, "set_label", _set_label,
+        DOMAIN, "set_label", admin_only(hass, _set_label),
         schema=vol.Schema({
             vol.Required("entity_id"): vol.Any(cv.entity_id, vol.All([cv.entity_id], vol.Length(min=1, max=200))),
             vol.Required("label"): vol.All(cv.string, vol.Length(min=1, max=255)),
@@ -502,7 +506,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             raise HomeAssistantError("Auto Wiki is not set up")
         return {"path": await managers[0].async_export(to_file=True)}
 
-    hass.services.async_register(DOMAIN, "export", _export, schema=vol.Schema({}), supports_response=SupportsResponse.OPTIONAL)
+    hass.services.async_register(DOMAIN, "export", admin_only(hass, _export), schema=vol.Schema({}), supports_response=SupportsResponse.OPTIONAL)
     async_register_services(hass)
     websocket_api.async_register_command(hass, ws_get_data)
     websocket_api.async_register_command(hass, ws_export)

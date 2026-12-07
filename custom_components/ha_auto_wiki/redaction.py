@@ -64,6 +64,16 @@ def _long_token(match: re.Match[str]) -> str:
     return token
 
 
+def is_blind_safe(value: str) -> bool:
+    """Darf dieser Wert überall im Text ersetzt werden? Nein bei kurzen reinen Wörtern/Zahlen (zu viele Fehltreffer)."""
+    if len(value) >= 8:
+        return True
+    has_alpha = any(c.isalpha() for c in value)
+    has_digit = any(c.isdigit() for c in value)
+    has_other = any(not c.isalnum() for c in value)
+    return (has_alpha and has_digit) or has_other
+
+
 def secret_variants(value: str) -> set[str]:
     """Formen, in denen ein Geheimnis im Text auftauchen kann (kodiert, JSON-escaped, Markdown-escaped)."""
     forms = {value, quote(value, safe=""), quote_plus(value), json.dumps(value)[1:-1], value.replace("|", "\\|")}
@@ -113,7 +123,9 @@ class Redactor:
     secret_values: set[str] = field(default_factory=set)
 
     def _known(self, text: str) -> str:
-        forms = sorted({f for s in self.secret_values for f in secret_variants(s)}, key=len, reverse=True)
+        # Kurze, einfache Werte (home, 1883, admin) würden überall im Text Wörter und Zahlen zerstören: sie werden nur
+        # in empfindlichem Zusammenhang (Schlüsselname, URL-Zugangsdaten …) geschwärzt, nicht blind ersetzt.
+        forms = sorted({f for s in self.secret_values if is_blind_safe(s) for f in secret_variants(s)}, key=len, reverse=True)
         for form in forms:
             if form in text:
                 text = text.replace(form, REDACTED)

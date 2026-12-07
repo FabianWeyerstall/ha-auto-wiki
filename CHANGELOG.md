@@ -3,6 +3,20 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.6.1
+
+**Deutsch**
+- Notizen gehen nicht mehr verloren: Verschwindet eine Seite mit Notiz ein zweites Mal, bleibt die ältere Kopie in `_verwaist` erhalten (neue Kopie als `name.2.md`). Kommt eine Seite zurück, werden Notiz und „Idee und Vision“ aus `_verwaist` wieder eingesetzt.
+- Dienste (`ha_auto_wiki.*`) sind nur für Administratoren aufrufbar; Aufrufe ohne Benutzer (Automationen, Add-ons mit Systemrechten) bleiben erlaubt.
+- Schwärzen: Kurze einfache Werte aus `secrets.yaml` (z. B. `home`, `1883`) zerstören keinen Text mehr, werden aber weiterhin hinter Schlüsselwörtern und in URL-Zugangsdaten geschwärzt. `secrets.yaml` in Unterordnern wird jetzt auch gelesen.
+- „Notiz prüfen?“ meldet sich nicht mehr nach einem Update von Auto Wiki auf allen Seiten, nur bei echten Änderungen am System.
+
+**English**
+- Notes are no longer lost: if a page with a note disappears a second time, the older copy in `_verwaist` is kept (new copy as `name.2.md`). When a page returns, its note and "Idea and vision" are restored from `_verwaist`.
+- Services (`ha_auto_wiki.*`) can only be called by administrators; calls without a user (automations, add-ons with system rights) stay allowed.
+- Redaction: short simple values from `secrets.yaml` (e.g. `home`, `1883`) no longer wreck text, but are still redacted after key words and in URL credentials. `secrets.yaml` in sub folders is now read too.
+- "Check your note?" no longer fires on all pages after an Auto Wiki update, only for real changes to the system.
+
 ## 0.6.0
 
 **Deutsch**

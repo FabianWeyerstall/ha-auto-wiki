@@ -162,11 +162,28 @@ def has_real_notes(text: str, placeholders: tuple[str, ...]) -> bool:
 
 
 # --------------------------------------------------------------- Geheimnisse
-def load_secret_values(config_dir: str) -> set[str]:
-    """Liest die *Werte* aus secrets.yaml, damit sie nie im Wiki landen."""
-    path = Path(config_dir) / "secrets.yaml"
-    if not path.is_file():
-        return set()
+SECRETS_SKIP_DIRS = {"custom_components", "deps", "tts", "backups", "node_modules", "www", "__pycache__", "venv", ".venv"}
+SECRETS_MAX_DEPTH = 4
+SECRETS_MAX_FILES = 20
+
+
+def find_secret_files(config_dir: str) -> list[Path]:
+    """secrets.yaml im Konfigurationsordner und in Unterordnern (Home Assistant erlaubt eine je Ordner)."""
+    root = Path(config_dir)
+    found: list[Path] = []
+    for dirpath, dirnames, filenames in os.walk(root, followlinks=False):
+        depth = len(Path(dirpath).relative_to(root).parts)
+        dirnames[:] = [d for d in dirnames if not d.startswith(".") and d not in SECRETS_SKIP_DIRS] if depth < SECRETS_MAX_DEPTH else []
+        if "secrets.yaml" in filenames:
+            path = Path(dirpath) / "secrets.yaml"
+            if path.is_file() and not path.is_symlink():
+                found.append(path)
+        if len(found) >= SECRETS_MAX_FILES:
+            break
+    return found
+
+
+def _read_secret_file(path: Path) -> set[str]:
     values: set[str] = set()
     try:
         import yaml  # noqa: PLC0415  (in HA immer vorhanden)
@@ -178,8 +195,9 @@ def load_secret_values(config_dir: str) -> set[str]:
         _Loader.add_multi_constructor("", lambda loader, suffix, node: None)
         data = yaml.load(path.read_text(encoding="utf-8"), Loader=_Loader)  # noqa: S506
     except Exception as err:  # noqa: BLE001
-        _LOGGER.warning("secrets.yaml konnte nicht gelesen werden: %s", err)
+        _LOGGER.warning("%s konnte nicht gelesen werden: %s", path.name, err)
         return set()
+
     def _walk(node: Any) -> None:
         if isinstance(node, dict):
             for value in node.values():
@@ -201,6 +219,14 @@ def load_secret_values(config_dir: str) -> set[str]:
     return values
 
 
+def load_secret_values(config_dir: str) -> set[str]:
+    """Liest die *Werte* aus allen secrets.yaml, damit sie nie im Wiki landen."""
+    values: set[str] = set()
+    for path in find_secret_files(config_dir):
+        values |= _read_secret_file(path)
+    return values
+
+
 # ------------------------------------------------------------------ Schreiben
 @dataclass
 class WriteResult:
@@ -219,6 +245,14 @@ def _is_generated(path: Path) -> bool:
             return fh.readline().strip() == GENERATED_MARKER
     except OSError:
         return False
+
+
+def _orphan_copies(base: Path, rel: str) -> list[Path]:
+    """Kopien einer früher verwaisten Seite in ``_verwaist`` (neueste zuerst)."""
+    first = base / ORPHAN_DIR / rel
+    stem = first.with_suffix("")
+    found = [p for p in [first, *sorted(stem.parent.glob(stem.name + ".*.md"))] if p.is_file() and _is_generated(p)]
+    return sorted(found, key=lambda p: p.stat().st_mtime, reverse=True)
 
 
 def write_pages(
@@ -251,6 +285,19 @@ def write_pages(
             old_text = target.read_text(encoding="utf-8")
         merged = merge_notes(content, old_text, placeholders[0] if placeholders else "")
         merged = merge_vision(merged, old_text, vision_placeholders)
+        # Seite war verwaist und ist zurück: Notiz/Vision aus der Kopie in _verwaist zurückholen.
+        restored: list[Path] = []
+        for orphan in _orphan_copies(base, rel):
+            text = orphan.read_text(encoding="utf-8")
+            got = False
+            if not has_real_notes(merged, placeholders) and has_real_notes(text, placeholders):
+                merged = merge_notes(merged, text, placeholders[0] if placeholders else "")
+                got = True
+            if vision_placeholders and not has_real_vision(merged, vision_placeholders) and has_real_vision(text, vision_placeholders):
+                merged = merge_vision(merged, text, vision_placeholders)
+                got = True
+            if got:
+                restored.append(orphan)
         merged = redactor.redact(merged)
         final = f"{GENERATED_MARKER}\n{merged}"
         if not final.endswith("\n"):
@@ -263,6 +310,8 @@ def write_pages(
         tmp.write_text(final, encoding="utf-8")
         os.replace(tmp, target)
         result.written += 1
+        for orphan in restored:  # erst löschen, wenn die Notiz sicher in der Seite steht
+            orphan.unlink(missing_ok=True)
 
     # Verwaiste, früher erzeugte Seiten aufräumen.
     wanted = {str(Path(rel)) for rel in pages}
@@ -274,7 +323,16 @@ def write_pages(
         if has_real_notes(text, placeholders) or has_real_vision(text, vision_placeholders):
             dest = base / ORPHAN_DIR / rel
             dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.move(str(path), dest)
+            n = 2
+            while dest.exists():  # nie eine ältere Kopie überschreiben
+                if dest.read_text(encoding="utf-8") == text:
+                    break
+                dest = base / ORPHAN_DIR / f"{Path(rel).with_suffix('')}.{n}.md"
+                n += 1
+            if dest.exists():
+                path.unlink()
+            else:
+                shutil.move(str(path), dest)
             result.orphaned.append(rel)
         else:
             path.unlink()
