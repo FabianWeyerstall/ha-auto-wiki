@@ -157,3 +157,20 @@ def test_addons_listed_in_big_picture_when_detected():
     assert "Mosquitto broker" in text and "Add-ons" in text or "Zusatzprogramme" in text
     other = {p.path: p for p in MarkdownRenderer(snapshot()).render()}["overview/big-picture.md"].text
     assert "Mosquitto broker" not in other
+
+
+def test_troubleshooting_section_only_uses_known_facts():
+    for lang in ("de", "en"):
+        _, pages = render(lang)
+        autos = [p for p in pages.values() if p.kind == "automation"]
+        assert autos
+        for p in autos:
+            assert "/config/automation/trace/" in p.text or "/config/automation/dashboard" not in p.text
+        text = autos[0].text
+        marker = "## Wenn es nicht klappt" if lang == "de" else "## If it does not work"
+        assert marker in text
+        section = text.split(marker, 1)[1].split("\n## ", 1)[0]
+        assert "1." in section and "2." in section
+        scripts = [p for p in pages.values() if p.kind == "script"]
+        if scripts:
+            assert "/config/script/trace/" in scripts[0].text
