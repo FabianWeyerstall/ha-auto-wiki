@@ -7,15 +7,33 @@
         "data": {
           "language": "Sprache des Wikis",
           "output_dir": "Ausgabeordner (relativ zu /config)",
-          "show_panel": "Wiki in der Seitenleiste anzeigen"
+          "show_panel": "Wiki in der Seitenleiste anzeigen",
+          "ai_enabled": "KI-Erklärungen ergänzen (optional, Standard aus)"
         },
         "data_description": {
           "output_dir": "Zum Beispiel „wiki“. Muss innerhalb von /config liegen."
         }
+      },
+      "ai": {
+        "title": "KI-Erklärungen",
+        "description": "Zusätzlich zum lokalen Text kann eine KI pro Automation/Skript eine kurze Erklärung schreiben. Dafür werden Name, Konfiguration und der lokale Text an den Anbieter gesendet, Passwörter, Webhook-IDs und Werte aus secrets.yaml werden vorher entfernt. Mit einem lokalen Modell (z. B. Ollama, OpenAI-kompatibel) verlassen die Daten dein Netzwerk nicht. Ergebnisse werden zwischengespeichert und nur bei Änderungen neu erzeugt. Im Wiki sind sie als KI-generiert gekennzeichnet.",
+        "data": {
+          "ai_provider": "Anbieter",
+          "ai_api_key": "API-Schlüssel",
+          "ai_model": "Modell (leer = Standard)",
+          "ai_base_url": "Server-Adresse (leer = Standard)",
+          "ai_max_per_run": "Maximal neue Erklärungen pro Lauf"
+        },
+        "data_description": {
+          "ai_api_key": "Nur für Anthropic nötig. Bei lokalen Modellen leer lassen.",
+          "ai_base_url": "Anthropic: leer lassen. Lokales Modell z. B. http://localhost:11434/v1"
+        }
       }
     },
     "error": {
-      "invalid_output_dir": "Bitte einen Unterordner von /config angeben, z. B. „wiki“."
+      "invalid_output_dir": "Bitte einen Unterordner von /config angeben, z. B. „wiki“.",
+      "ai_key_required": "Für Anthropic ist ein API-Schlüssel nötig.",
+      "ai_url_invalid": "Bitte eine Adresse mit http:// oder https:// angeben."
     },
     "abort": {
       "already_configured": "Auto Wiki ist bereits eingerichtet.",
@@ -29,12 +47,30 @@
         "data": {
           "language": "Sprache des Wikis",
           "output_dir": "Ausgabeordner (relativ zu /config)",
-          "show_panel": "Wiki in der Seitenleiste anzeigen"
+          "show_panel": "Wiki in der Seitenleiste anzeigen",
+          "ai_enabled": "KI-Erklärungen ergänzen (optional, Standard aus)"
+        }
+      },
+      "ai": {
+        "title": "KI-Erklärungen",
+        "description": "Zusätzlich zum lokalen Text kann eine KI pro Automation/Skript eine kurze Erklärung schreiben. Dafür werden Name, Konfiguration und der lokale Text an den Anbieter gesendet, Passwörter, Webhook-IDs und Werte aus secrets.yaml werden vorher entfernt. Mit einem lokalen Modell (z. B. Ollama, OpenAI-kompatibel) verlassen die Daten dein Netzwerk nicht. Ergebnisse werden zwischengespeichert und nur bei Änderungen neu erzeugt. Im Wiki sind sie als KI-generiert gekennzeichnet.",
+        "data": {
+          "ai_provider": "Anbieter",
+          "ai_api_key": "API-Schlüssel",
+          "ai_model": "Modell (leer = Standard)",
+          "ai_base_url": "Server-Adresse (leer = Standard)",
+          "ai_max_per_run": "Maximal neue Erklärungen pro Lauf"
+        },
+        "data_description": {
+          "ai_api_key": "Nur für Anthropic nötig. Bei lokalen Modellen leer lassen.",
+          "ai_base_url": "Anthropic: leer lassen. Lokales Modell z. B. http://localhost:11434/v1"
         }
       }
     },
     "error": {
-      "invalid_output_dir": "Bitte einen Unterordner von /config angeben, z. B. „wiki“."
+      "invalid_output_dir": "Bitte einen Unterordner von /config angeben, z. B. „wiki“.",
+      "ai_key_required": "Für Anthropic ist ein API-Schlüssel nötig.",
+      "ai_url_invalid": "Bitte eine Adresse mit http:// oder https:// angeben."
     }
   },
   "selector": {
@@ -42,6 +78,12 @@
       "options": {
         "de": "Deutsch",
         "en": "Englisch"
+      }
+    },
+    "ai_provider": {
+      "options": {
+        "anthropic": "Anthropic (Claude, eigener API-Schlüssel)",
+        "openai_compatible": "Lokales/OpenAI-kompatibles Modell (z. B. Ollama)"
       }
     }
   },

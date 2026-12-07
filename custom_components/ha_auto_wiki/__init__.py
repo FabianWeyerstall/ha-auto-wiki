@@ -19,6 +19,10 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.typing import ConfigType
 
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util import dt as dt_util
+
+from .ai import AiCache, AiError, AiSettings, async_complete, build_prompt, content_hash
 from .collector import async_collect
 from .const import (
     CONF_LANGUAGE,
@@ -68,6 +72,10 @@ class WikiManager:
         self.language: str = opts.get(CONF_LANGUAGE) or default_language(hass)
         self.output_dir = resolve_output_dir(hass.config.config_dir, opts.get(CONF_OUTPUT_DIR, DEFAULT_OUTPUT_DIR))
         self.show_panel: bool = opts.get(CONF_PANEL, True)
+        self.ai = AiSettings.from_options(opts)
+        self.ai_cache = AiCache(hass)
+        self._ai_task: asyncio.Task | None = None
+        self.ai_pending = 0
         self.pages: list[Page] = []
         self.generated_at: str | None = None
         self.last_error: str | None = None
@@ -93,9 +101,11 @@ class WikiManager:
         hass = self.hass
         snapshot = await async_collect(hass, self.language)
         secrets = await hass.async_add_executor_job(load_secret_values, hass.config.config_dir)
+        if self.ai.usable:
+            await self.ai_cache.async_load()
         # Rendern ist reines Python auf Kopien der Daten: im Executor, damit
         # auch 400+ Automationen den Event-Loop nicht blockieren.
-        pages = await hass.async_add_executor_job(_render_and_redact, snapshot, secrets)
+        pages, ai_inputs = await hass.async_add_executor_job(_render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None)
         placeholders = tuple(TEXTS[lang]["notes_placeholder"] for lang in TEXTS)
         result = await hass.async_add_executor_job(
             write_pages, str(self.output_dir), {p.path: p.text for p in pages}, placeholders
@@ -108,14 +118,63 @@ class WikiManager:
             "Wiki aktualisiert: %s Seiten (%s geschrieben, %s unverändert, %s entfernt, %s verwaist) in %s",
             len(pages), result.written, result.unchanged, result.removed, len(result.orphaned), self.output_dir,
         )
+        if self.ai.usable:
+            self._start_ai_fill(ai_inputs, secrets)
+
+    # ------------------------------------------------------------------ KI (optional)
+    def _ai_lookup(self, item: Any) -> tuple[str, str, str] | None:
+        """Zwischengespeicherten KI-Text liefern, aber nur, wenn die Konfiguration unverändert ist."""
+        if not self.ai.usable:
+            return None
+        entry = self.ai_cache.get(item.path, content_hash(item, self.language, self.ai))
+        return (entry["text"], entry.get("model", self.ai.model), entry.get("ts", "")) if entry else None
+
+    def _start_ai_fill(self, inputs: list[Any], secrets: set[str]) -> None:
+        now = dt_util.utcnow().timestamp()
+        self.ai_cache.prune({i.path for i in inputs})
+        missing = []
+        for item in inputs:
+            digest = content_hash(item, self.language, self.ai)
+            if self.ai_cache.get(item.path, digest) or self.ai_cache.failed_recently(item.path, digest, now):
+                continue
+            missing.append((item, digest))
+        self.ai_pending = len(missing)
+        if missing and (self._ai_task is None or self._ai_task.done()):
+            self._ai_task = self.hass.async_create_background_task(self._ai_fill(missing, secrets), f"{DOMAIN}_ai_fill")
+
+    async def _ai_fill(self, missing: list[tuple[Any, str]], secrets: set[str]) -> None:
+        session = async_get_clientsession(self.hass)
+        redactor = Redactor(secrets)
+        semaphore = asyncio.Semaphore(2)
+        generated = 0
+
+        async def one(item: Any, digest: str) -> None:
+            nonlocal generated
+            async with semaphore:
+                try:
+                    prompt = build_prompt(item, self.language, redactor)
+                    text = await async_complete(session, self.ai, self.language, prompt)
+                except AiError as err:
+                    _LOGGER.warning("KI-Erklärung für %s fehlgeschlagen (%s), der lokale Text bleibt", item.path, err)
+                    self.ai_cache.set_failed(item.path, digest, dt_util.utcnow().timestamp() + 3600)
+                    return
+                self.ai_cache.set(item.path, digest, redactor.redact(text), self.ai.model, dt_util.now().strftime("%Y-%m-%d"))
+                generated += 1
+
+        batch = missing[: max(1, self.ai.max_per_run)]
+        await asyncio.gather(*(one(i, d) for i, d in batch))
+        await self.ai_cache.async_save()
+        if generated:
+            self.schedule()  # Seiten mit den neuen KI-Texten neu schreiben (und ggf. nächste Runde)
 
 
-def _render_and_redact(snapshot: Any, secrets: set[str]) -> list[Page]:
-    pages = MarkdownRenderer(snapshot).render()
+def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None) -> tuple[list[Page], list[Any]]:
+    renderer = MarkdownRenderer(snapshot, ai_lookup if ai_lookup else None)
+    pages = renderer.render()
     redactor = Redactor(secrets)
     for page in pages:
         page.text = redactor.redact(page.text)
-    return pages
+    return pages, renderer.ai_inputs
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -155,6 +214,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     manager: WikiManager | None = hass.data.get(DOMAIN, {}).pop(entry.entry_id, None)
+    if manager and manager._ai_task and not manager._ai_task.done():
+        manager._ai_task.cancel()
     if manager and manager.show_panel:
         frontend.async_remove_panel(hass, PANEL_URL_PATH, warn_if_unknown=False)
     return True
@@ -203,5 +264,6 @@ def ws_get_data(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
             "error": manager.last_error,
             "output_dir": str(manager.output_dir),
             "home_title": t("home_title"),
+            "ai": {"enabled": manager.ai.usable, "pending": manager.ai_pending},
         },
     )

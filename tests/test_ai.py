@@ -1,0 +1,221 @@
+"""Optionale KI-Erklärung: standardmäßig aus, Cache, Kennzeichnung, Geheimnisschutz."""
+
+from __future__ import annotations
+
+from datetime import timedelta
+from pathlib import Path
+from unittest.mock import patch
+
+from pytest_homeassistant_custom_component.common import MockConfigEntry, async_fire_time_changed
+
+from homeassistant import config_entries
+from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.setup import async_setup_component
+from homeassistant.util import dt as dt_util
+
+from custom_components.ha_auto_wiki.ai import (
+    AiError,
+    AiInput,
+    AiSettings,
+    async_complete,
+    build_prompt,
+    content_hash,
+)
+from custom_components.ha_auto_wiki.const import DOMAIN
+from custom_components.ha_auto_wiki.renderer_markdown import MarkdownRenderer
+from custom_components.ha_auto_wiki.storage import Redactor
+
+from .mock_data import snapshot
+
+SECRET_YAML = """alias: Garage
+triggers:
+- trigger: webhook
+  webhook_id: super-geheimer-webhook-123
+actions:
+- action: rest_command.garage
+  data:
+    password: Sommer2026!
+    note: Code lautet 4711-geheim
+"""
+
+
+def _item(yaml: str = SECRET_YAML, local: str = "Öffnet die Garage.") -> AiInput:
+    return AiInput(path="automations/garage.md", title="Garage", kind="automation", description="", local_text=local, yaml=yaml)
+
+
+# ---------------------------------------------------------------- Einstellungen
+def test_ai_is_off_by_default_and_needs_credentials():
+    assert AiSettings.from_options({}).usable is False
+    assert AiSettings.from_options({"ai_enabled": True, "ai_provider": "anthropic"}).usable is False
+    assert AiSettings.from_options({"ai_enabled": True, "ai_provider": "anthropic", "ai_api_key": "sk-x"}).usable is True
+    local = AiSettings.from_options({"ai_enabled": True, "ai_provider": "openai_compatible"})
+    assert local.usable is True and local.base_url == "http://localhost:11434/v1"
+    assert AiSettings.from_options({"ai_enabled": True, "ai_provider": "anthropic", "ai_api_key": "k"}).model == "claude-haiku-5-5"
+
+
+# ---------------------------------------------------------------- Datenschutz
+def test_prompt_never_contains_secrets_or_webhook_ids():
+    prompt = build_prompt(_item(), "de", Redactor({"4711-geheim"}))
+    assert "super-geheimer-webhook-123" not in prompt
+    assert "Sommer2026!" not in prompt
+    assert "4711-geheim" not in prompt
+    assert "Öffnet die Garage." in prompt and "Typ: Automation" in prompt
+
+
+def test_hash_changes_only_with_configuration():
+    settings = AiSettings.from_options({"ai_enabled": True, "ai_provider": "anthropic", "ai_api_key": "k"})
+    base = content_hash(_item(), "de", settings)
+    assert base == content_hash(_item(local="Anderer lokaler Text"), "de", settings)
+    assert base != content_hash(_item(yaml=SECRET_YAML + "mode: restart\n"), "de", settings)
+    assert base != content_hash(_item(), "en", settings)
+
+
+# ---------------------------------------------------------------- Darstellung
+def test_ai_section_is_clearly_labelled_and_optional():
+    plain = {p.path: p.text for p in MarkdownRenderer(snapshot()).render()}
+    assert "KI-Erklärung" not in plain["automations/1650000000000.md"]
+
+    def lookup(item):
+        if item.path == "automations/1650000000000.md":
+            return ("## Überschrift\n**Idee:** Licht im Flur nachts.\n\n**Gut zu wissen:** Nachlauf 2 Minuten.", "claude-haiku-5-5", "2026-12-07")
+        return None
+
+    renderer = MarkdownRenderer(snapshot(), lookup)
+    pages = {p.path: p.text for p in renderer.render()}
+    text = pages["automations/1650000000000.md"]
+    assert "## KI-Erklärung" in text
+    assert "_🤖 KI-generiert (claude-haiku-5-5, 2026-12-07). Kann Fehler enthalten." in text
+    assert "**Idee:** Licht im Flur nachts." in text
+    assert "## Überschrift" not in text  # KI darf keine eigenen Abschnitte anlegen
+    # Der lokale Text bleibt vollständig erhalten
+    assert "## So läuft es ab" in text and "## Zweck" in text
+    assert "KI-Erklärung" not in pages["automations/1650000000002.md"]
+    assert {i.path for i in renderer.ai_inputs} >= {"automations/1650000000000.md", "scripts/bbq-alarm-quittieren.md"}
+
+
+# ---------------------------------------------------------------- Anbieter
+async def test_anthropic_request(hass: HomeAssistant, aioclient_mock):
+    aioclient_mock.post("https://api.anthropic.com/v1/messages", json={"content": [{"type": "text", "text": "**Idee:** Test."}]})
+    settings = AiSettings.from_options({"ai_enabled": True, "ai_provider": "anthropic", "ai_api_key": "sk-test"})
+    text = await async_complete(async_get_clientsession(hass), settings, "de", "Prompt")
+    assert text == "**Idee:** Test."
+    _, url, body, headers = aioclient_mock.mock_calls[0]
+    assert str(url) == "https://api.anthropic.com/v1/messages"
+    assert headers["x-api-key"] == "sk-test" and headers["anthropic-version"] == "2023-06-01"
+    assert body["model"] == "claude-haiku-5-5" and body["messages"][0]["content"] == "Prompt"
+    assert "Deutsch" in body["system"]
+
+
+async def test_local_openai_compatible_request_and_errors(hass: HomeAssistant, aioclient_mock):
+    aioclient_mock.post("http://ollama.local:11434/v1/chat/completions", json={"choices": [{"message": {"content": "**Idea:** ok"}}]})
+    settings = AiSettings.from_options({"ai_enabled": True, "ai_provider": "openai_compatible", "ai_base_url": "http://ollama.local:11434/v1/", "ai_model": "qwen"})
+    assert await async_complete(async_get_clientsession(hass), settings, "en", "P") == "**Idea:** ok"
+    _, _, body, headers = aioclient_mock.mock_calls[0]
+    assert body["model"] == "qwen" and body["messages"][0]["role"] == "system" and "authorization" not in headers
+
+    aioclient_mock.clear_requests()
+    aioclient_mock.post("http://ollama.local:11434/v1/chat/completions", status=500)
+    try:
+        await async_complete(async_get_clientsession(hass), settings, "en", "P")
+    except AiError as err:
+        assert str(err) == "HTTP 500"
+    else:
+        raise AssertionError("AiError erwartet")
+
+
+# ---------------------------------------------------------------- End-to-end
+AUTOMATIONS = [{
+    "id": "flur",
+    "alias": "Flurlicht",
+    "triggers": [{"trigger": "state", "entity_id": "binary_sensor.bewegung_flur", "to": "on"}],
+    "actions": [{"action": "light.turn_on", "target": {"entity_id": "light.flur"}}],
+}, {
+    "id": "hook",
+    "alias": "Garage",
+    "triggers": [{"trigger": "webhook", "webhook_id": "geheimer-hook-4711", "local_only": True}],
+    "actions": [{"delay": 1}],
+}]
+OLLAMA = "http://localhost:11434/v1/chat/completions"
+
+
+async def _setup(hass: HomeAssistant, tmp_path: Path, **ai) -> MockConfigEntry:
+    hass.config.config_dir = str(tmp_path)
+    (tmp_path / "secrets.yaml").write_text("hook: geheimer-hook-4711\n", encoding="utf-8")
+    for comp in ("http", "frontend", "panel_custom", "websocket_api"):
+        hass.config.components.add(comp)
+    assert await async_setup_component(hass, "automation", {"automation": AUTOMATIONS})
+    await hass.async_block_till_done()
+    entry = MockConfigEntry(domain=DOMAIN, data={"language": "de", "output_dir": "wiki", "show_panel": False, **ai})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    return entry
+
+
+async def _settle(hass: HomeAssistant) -> None:
+    for _ in range(3):
+        async_fire_time_changed(hass, dt_util.utcnow() + timedelta(seconds=11))
+        await hass.async_block_till_done()
+
+
+async def test_disabled_ai_makes_no_requests(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
+    await _setup(hass, tmp_path)
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    assert aioclient_mock.call_count == 0
+    assert "KI-Erklärung" not in (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
+
+
+async def test_ai_fill_cache_and_secret_protection(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
+    aioclient_mock.post(OLLAMA, json={"choices": [{"message": {"content": "**Idee:** Macht Licht."}}]})
+    await _setup(hass, tmp_path, ai_enabled=True, ai_provider="openai_compatible")
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+
+    page = (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
+    assert "## KI-Erklärung" in page and "KI-generiert (llama3.1," in page and "**Idee:** Macht Licht." in page
+    calls = aioclient_mock.call_count
+    assert calls >= 2  # beide Automationen
+    for _, _, body, _ in aioclient_mock.mock_calls:
+        assert "geheimer-hook-4711" not in str(body)
+
+    # Unveränderte Konfiguration: keine neuen Anfragen
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    assert aioclient_mock.call_count == calls
+
+
+async def test_ai_failure_keeps_local_page(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
+    aioclient_mock.post(OLLAMA, status=503)
+    await _setup(hass, tmp_path, ai_enabled=True, ai_provider="openai_compatible")
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    page = (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
+    assert "## So läuft es ab" in page and "KI-Erklärung" not in page
+    calls = aioclient_mock.call_count
+    # Fehlschläge werden nicht sofort wiederholt (keine Endlosschleife)
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    assert aioclient_mock.call_count == calls
+
+
+async def test_config_flow_ai_step(hass: HomeAssistant):
+    for comp in ("http", "frontend", "panel_custom", "websocket_api"):
+        hass.config.components.add(comp)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": config_entries.SOURCE_USER})
+    with patch("custom_components.ha_auto_wiki.async_setup_entry", return_value=True):
+        step = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"language": "de", "output_dir": "wiki", "show_panel": True, "ai_enabled": True}
+        )
+        assert step["type"] is FlowResultType.FORM and step["step_id"] == "ai"
+        bad = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"ai_provider": "anthropic", "ai_api_key": "", "ai_model": "", "ai_base_url": "", "ai_max_per_run": 25}
+        )
+        assert bad["errors"] == {"ai_api_key": "ai_key_required"}
+        ok = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"ai_provider": "anthropic", "ai_api_key": "sk-x", "ai_model": "", "ai_base_url": "", "ai_max_per_run": 10}
+        )
+    assert ok["type"] is FlowResultType.CREATE_ENTRY
+    assert ok["data"]["ai_enabled"] is True and ok["data"]["ai_api_key"] == "sk-x" and ok["data"]["ai_max_per_run"] == 10
