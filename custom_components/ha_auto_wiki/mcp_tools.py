@@ -15,7 +15,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
 from homeassistant.util.json import JsonObjectType
 
-from .ai import SYSTEM_PROMPT
+from .ai import OVERVIEW_PROMPT, SYSTEM_PROMPT
 from .const import DOMAIN
 
 if TYPE_CHECKING:
@@ -126,7 +126,8 @@ class WikiLLMApi(llm.API):
         prompt = (
             "Tools for the Auto Wiki of this Home Assistant installation. Workflow: call wiki_pending_explanations, "
             "read each page with wiki_get_page, write an explanation and store it with wiki_save_explanation. "
-            f"Style guide for explanations: {SYSTEM_PROMPT[language]}"
+            f"Style guide for explanations: {SYSTEM_PROMPT[language]} "
+            f"For the page overview/big-picture.md (kind overview) write instead: {OVERVIEW_PROMPT[language]}"
         )
         return llm.APIInstance(api=self, api_prompt=prompt, llm_context=llm_context,
                                tools=[SearchTool(), GetPageTool(), PendingTool(), SaveExplanationTool()])

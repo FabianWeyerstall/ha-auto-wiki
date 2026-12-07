@@ -36,3 +36,33 @@ def test_search_and_breadcrumbs():
 def test_every_kind_has_icon_and_ui_text_in_both_languages():
     out = _node(r'''console.log(JSON.stringify([m.KINDS.filter(k=>!m.ICONS[k]||!m.UI.de[k]||!m.UI.en[k]), Object.keys(m.UI.de).filter(k=>!(k in m.UI.en))]))''')
     assert json.loads(out) == [[], []]
+
+
+def test_graph_layout_is_finite_and_separates_groups():
+    out = _node(r'''
+      const nodes=[...Array(12).keys()].map(i=>({id:"n"+i,kind:i%3?"automation":"topic",title:"N"+i}));
+      const edges=[...Array(5).keys()].map(i=>({source:"n0",target:"n"+(i+1)})).concat([{source:"n7",target:"n8"}]);
+      const pos=m.layoutGraph(nodes,edges,{width:1000,height:700});
+      const pts=[...pos.values()];
+      const again=m.layoutGraph(nodes,edges,{width:1000,height:700});
+      console.log(JSON.stringify({n:pts.length,finite:pts.every(p=>Number.isFinite(p.x)&&Number.isFinite(p.y)),
+        same:JSON.stringify([...pos])===JSON.stringify([...again]),
+        minDist:Math.min(...pts.flatMap((a,i)=>pts.slice(i+1).map(b=>Math.hypot(a.x-b.x,a.y-b.y))))}))''')
+    data = json.loads(out)
+    assert data["n"] == 12 and data["finite"] and data["same"] and data["minDist"] > 5
+
+
+def test_visible_graph_filters_kinds_and_dangling_edges():
+    out = _node(r'''
+      const g={nodes:[{id:"a",kind:"topic"},{id:"b",kind:"helper"},{id:"c",kind:"device"}],
+        edges:[{source:"a",target:"b"},{source:"a",target:"c"}]};
+      const v=m.visibleGraph(g,["topic","device"]);
+      console.log(JSON.stringify([v.nodes.map(n=>n.id),v.edges.length,[...m.neighborsOf(v.edges,"a")]]))''')
+    assert json.loads(out) == [["a", "c"], 1, ["c"]]
+
+
+def test_tabs_and_graph_texts_in_both_languages():
+    out = _node(r'''
+      const need=["tab_overview","tab_map","tab_diagram","seg_topics","seg_day","open_page","connected","no_graph","hint",...m.NODE_KINDS.map(k=>"k_"+k)];
+      console.log(JSON.stringify(["de","en"].map(l=>need.filter(k=>!m.UI[l][k]))))''')
+    assert json.loads(out) == [[], []]

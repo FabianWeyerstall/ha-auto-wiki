@@ -28,6 +28,27 @@ const UI = {
     back: "Zurück",
     open_ha: "In Home Assistant öffnen",
     pages: "Seiten",
+    tab_overview: "Übersicht",
+    tab_map: "Landkarte",
+    tab_diagram: "Diagramm",
+    seg_topics: "Themen",
+    seg_day: "Tagesablauf",
+    k_topic: "Thema",
+    k_automation: "Automation",
+    k_script: "Skript",
+    k_dashboard: "Dashboard",
+    k_device: "Gerät",
+    k_helper: "Helfer",
+    k_area: "Bereich",
+    zoom_in: "Vergrößern",
+    zoom_out: "Verkleinern",
+    fit: "Alles zeigen",
+    find_node: "Im Diagramm suchen",
+    open_page: "Wiki-Seite öffnen",
+    connected: "Verbunden mit",
+    no_graph: "Noch kein Diagramm. Es entsteht mit dem nächsten Erzeugen des Wikis.",
+    hint: "Ziehen verschiebt, Mausrad zoomt, Klick auf einen Knoten zeigt seine Verbindungen.",
+    all_pages: "Alle Seiten",
   },
   en: {
     title: "Wiki",
@@ -53,6 +74,27 @@ const UI = {
     back: "Back",
     open_ha: "Open in Home Assistant",
     pages: "pages",
+    tab_overview: "Overview",
+    tab_map: "Map",
+    tab_diagram: "Diagram",
+    seg_topics: "Topics",
+    seg_day: "Daily routine",
+    k_topic: "Topic",
+    k_automation: "Automation",
+    k_script: "Script",
+    k_dashboard: "Dashboard",
+    k_device: "Device",
+    k_helper: "Helper",
+    k_area: "Area",
+    zoom_in: "Zoom in",
+    zoom_out: "Zoom out",
+    fit: "Show all",
+    find_node: "Search in diagram",
+    open_page: "Open wiki page",
+    connected: "Connected to",
+    no_graph: "No diagram yet. It appears with the next wiki rebuild.",
+    hint: "Drag to move, mouse wheel to zoom, click a node to see its connections.",
+    all_pages: "All pages",
   },
 };
 
@@ -207,11 +249,14 @@ function resolvePath(from, href) {
   return parts.join("/") + hash;
 }
 
-// Brotkrumen: Start › Typ › Seite
+// Brotkrumen: Übersicht › Typ › Seite
+const HOME_PAGE = "overview/big-picture.md";
+
 function breadcrumbs(page, byPath) {
   const crumbs = [];
-  if (!page || page.path === "index.md") return crumbs;
-  crumbs.push({ path: "index.md", kind: "home" });
+  const home = byPath.has(HOME_PAGE) ? HOME_PAGE : "index.md";
+  if (!page || page.path === home) return crumbs;
+  crumbs.push({ path: home, kind: "home" });
   const folder = page.path.split("/")[0];
   const sectionIndex = `${folder}/index.md`;
   if (page.path.includes("/") && page.path !== sectionIndex && byPath.has(sectionIndex)) {
@@ -235,6 +280,165 @@ function searchPages(pages, query, kind) {
   }
   scored.sort((a, b) => b[0] - a[0] || a[1].title.localeCompare(b[1].title));
   return scored.map((s) => s[1]);
+}
+
+
+// ---------------------------------------------------------------- Diagramm
+const NODE_KINDS = ["topic", "automation", "script", "dashboard", "device", "helper", "area"];
+const DEFAULT_KINDS = ["topic", "automation", "script", "dashboard", "device"];
+const NODE_SIZE = { topic: 16, automation: 7, script: 8, dashboard: 10, device: 8, helper: 6, area: 9 };
+const NODE_COLOR = {
+  topic: "var(--primary-color)",
+  automation: "var(--info-color, #039be5)",
+  script: "var(--warning-color, #ffa600)",
+  dashboard: "var(--success-color, #43a047)",
+  device: "var(--secondary-text-color)",
+  helper: "var(--disabled-text-color, #9e9e9e)",
+  area: "var(--state-icon-color, #44739e)",
+};
+
+function visibleGraph(graph, kinds) {
+  const on = new Set(kinds);
+  const nodes = (graph?.nodes || []).filter((n) => on.has(n.kind));
+  const ids = new Set(nodes.map((n) => n.id));
+  const edges = (graph?.edges || []).filter((e) => ids.has(e.source) && ids.has(e.target));
+  return { nodes, edges };
+}
+
+function neighborsOf(edges, id) {
+  const out = new Set();
+  for (const e of edges) {
+    if (e.source === id) out.add(e.target);
+    else if (e.target === id) out.add(e.source);
+  }
+  return out;
+}
+
+// Kräftebasiertes Layout (Fruchterman-Reingold), deterministisch, ohne Abhängigkeiten.
+function layoutForces(nodes, edges, opts = {}) {
+  const width = opts.width || 1000;
+  const height = opts.height || 700;
+  const iterations = opts.iterations || 250;
+  const n = nodes.length;
+  const pos = new Map();
+  if (!n) return pos;
+  let seed = 12345;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) % 4294967296) / 4294967296);
+  const area = width * height;
+  const k = Math.sqrt(area / Math.max(n, 1)) * 0.9;
+  const px = new Float64Array(n);
+  const py = new Float64Array(n);
+  const index = new Map(nodes.map((node, i) => [node.id, i]));
+  nodes.forEach((node, i) => {
+    // Themen in die Mitte, der Rest ringsum
+    const r = node.kind === "topic" ? 0.15 : 0.45;
+    const a = rnd() * Math.PI * 2;
+    px[i] = width / 2 + Math.cos(a) * width * r * (0.5 + rnd());
+    py[i] = height / 2 + Math.sin(a) * height * r * (0.5 + rnd());
+  });
+  const links = edges.map((e) => [index.get(e.source), index.get(e.target)]).filter(([a, b]) => a !== undefined && b !== undefined);
+  let temp = width / 8;
+  const dx = new Float64Array(n);
+  const dy = new Float64Array(n);
+  for (let it = 0; it < iterations; it++) {
+    dx.fill(0);
+    dy.fill(0);
+    for (let i = 0; i < n; i++) {
+      for (let j = i + 1; j < n; j++) {
+        let vx = px[i] - px[j];
+        let vy = py[i] - py[j];
+        let d2 = vx * vx + vy * vy;
+        if (d2 < 0.01) {
+          vx = rnd() - 0.5;
+          vy = rnd() - 0.5;
+          d2 = 0.25;
+        }
+        const d = Math.sqrt(d2);
+        const f = (k * k) / d / d; // Abstoßung
+        dx[i] += vx * f;
+        dy[i] += vy * f;
+        dx[j] -= vx * f;
+        dy[j] -= vy * f;
+      }
+    }
+    for (const [a, b] of links) {
+      const vx = px[a] - px[b];
+      const vy = py[a] - py[b];
+      const d = Math.sqrt(vx * vx + vy * vy) || 0.01;
+      const f = d / k; // Anziehung
+      dx[a] -= vx * f;
+      dy[a] -= vy * f;
+      dx[b] += vx * f;
+      dy[b] += vy * f;
+    }
+    for (let i = 0; i < n; i++) {
+      // leichte Schwerkraft zur Mitte hält getrennte Inseln beisammen
+      dx[i] += (width / 2 - px[i]) * 0.05;
+      dy[i] += (height / 2 - py[i]) * 0.05;
+      const d = Math.sqrt(dx[i] * dx[i] + dy[i] * dy[i]) || 0.01;
+      const m = Math.min(d, temp);
+      px[i] += (dx[i] / d) * m;
+      py[i] += (dy[i] / d) * m;
+      px[i] = Math.min(width * 1.5, Math.max(-width * 0.5, px[i]));
+      py[i] = Math.min(height * 1.5, Math.max(-height * 0.5, py[i]));
+    }
+    temp *= 0.985;
+  }
+  nodes.forEach((node, i) => pos.set(node.id, { x: px[i], y: py[i] }));
+  return pos;
+}
+
+// Jede zusammenhängende Gruppe wird für sich berechnet und dann zeilenweise nebeneinandergelegt.
+function layoutGraph(nodes, edges, opts = {}) {
+  const parent = new Map(nodes.map((n) => [n.id, n.id]));
+  const find = (x) => {
+    while (parent.get(x) !== x) {
+      parent.set(x, parent.get(parent.get(x)));
+      x = parent.get(x);
+    }
+    return x;
+  };
+  for (const e of edges) if (parent.has(e.source) && parent.has(e.target)) parent.set(find(e.source), find(e.target));
+  const groups = new Map();
+  for (const n of nodes) {
+    const r = find(n.id);
+    if (!groups.has(r)) groups.set(r, []);
+    groups.get(r).push(n);
+  }
+  const parts = [...groups.values()].sort((a, b) => b.length - a.length);
+  const result = new Map();
+  const rowWidth = opts.width || 1000;
+  let x0 = 0;
+  let y0 = 0;
+  let rowH = 0;
+  for (const part of parts) {
+    const side = Math.max(120, Math.sqrt(part.length) * 95);
+    const w = part.length === 1 ? 60 : side * 1.25;
+    const h = part.length === 1 ? 60 : side;
+    const ids = new Set(part.map((n) => n.id));
+    const pos = part.length === 1
+      ? new Map([[part[0].id, { x: w / 2, y: h / 2 }]])
+      : layoutForces(part, edges.filter((e) => ids.has(e.source) && ids.has(e.target)), { width: w, height: h, iterations: opts.iterations });
+    if (x0 > 0 && x0 + w > rowWidth) {
+      x0 = 0;
+      y0 += rowH + 60;
+      rowH = 0;
+    }
+    for (const [id, p] of pos) result.set(id, { x: x0 + p.x, y: y0 + p.y });
+    x0 += w + 60;
+    rowH = Math.max(rowH, h);
+  }
+  return result;
+}
+
+function nodeShape(kind, x, y, r) {
+  if (kind === "device" || kind === "helper") return `M${x} ${y - r * 1.3}L${x + r * 1.3} ${y}L${x} ${y + r * 1.3}L${x - r * 1.3} ${y}Z`;
+  if (kind === "area") return `M${x} ${y - r * 1.2}L${x + r * 1.1} ${y + r * 0.8}L${x - r * 1.1} ${y + r * 0.8}Z`;
+  if (kind === "script" || kind === "dashboard") {
+    const q = r * 0.95;
+    return `M${x - q} ${y - q}H${x + q}V${y + q}H${x - q}Z`;
+  }
+  return `M${x - r} ${y}a${r} ${r} 0 1 0 ${r * 2} 0a${r} ${r} 0 1 0 ${-r * 2} 0`;
 }
 
 const STYLE = `
@@ -313,20 +517,67 @@ const STYLE = `
   article .alert[data-type="error"]:not(:has(ha-alert:defined)) { border-color:var(--error-color); }
   article .alert[data-type="success"]:not(:has(ha-alert:defined)) { border-color:var(--success-color); }
   .empty { padding:24px; text-align:center; color:var(--secondary-text-color); }
+  .header { background:var(--app-header-background-color, var(--primary-color)); color:var(--app-header-text-color, var(--text-primary-color, #fff));
+            box-shadow:var(--mdc-top-app-bar-fixed-box-shadow, 0 2px 4px rgba(0,0,0,.14)); position:relative; z-index:2; }
+  .header .toolbar { box-shadow:none; background:transparent; }
+  .tabs { display:flex; height:48px; padding:0 8px; overflow-x:auto; }
+  .tab { flex:1; max-width:240px; min-width:96px; background:transparent; border:none; border-bottom:2px solid transparent; color:inherit; opacity:.75;
+         font:inherit; font-weight:500; font-size:14px; letter-spacing:.5px; text-transform:uppercase; cursor:pointer; display:flex; align-items:center;
+         justify-content:center; gap:8px; }
+  .tab[aria-selected="true"] { opacity:1; border-bottom-color:var(--app-header-selection-bg-color, currentColor); }
+  .tab ha-icon { --mdc-icon-size:20px; }
+  .body[hidden], .pane[hidden] { display:none; }
+  .pane { height:calc(100% - var(--header-height, 56px) - 48px); }
+  .body { height:100%; }
+  .seg { display:flex; gap:8px; padding:8px 4px; }
+  .mapview { height:100%; overflow:auto; padding:8px; }
+  .mapview .inner { max-width:1000px; margin:0 auto; }
+  .diagram { display:flex; flex-direction:column; height:100%; }
+  .dtools { display:flex; flex-wrap:wrap; gap:8px; align-items:center; padding:8px; }
+  .dtools .searchwrap { flex:1; min-width:200px; max-width:360px; }
+  .dstage { position:relative; flex:1; min-height:300px; margin:0 8px 8px; }
+  .dstage ha-card { height:100%; overflow:hidden; }
+  svg.graph { width:100%; height:100%; display:block; touch-action:none; cursor:grab; background:var(--card-background-color); }
+  svg.graph.panning { cursor:grabbing; }
+  .gnode { cursor:pointer; stroke:var(--card-background-color); stroke-width:1.5; }
+  .gnode.dim, .gedge.dim, .glabel.dim { opacity:.15; }
+  .gedge { stroke:var(--divider-color); stroke-width:1; fill:none; }
+  .gedge.hot { stroke:var(--primary-color); stroke-width:2; opacity:1; }
+  .glabel { font-size:11px; fill:var(--primary-text-color); pointer-events:none; paint-order:stroke; stroke:var(--card-background-color); stroke-width:3px; }
+  .glabel.topic { font-size:13px; font-weight:500; }
+  .zoom { position:absolute; right:12px; top:12px; display:flex; flex-direction:column; gap:4px; }
+  .zoom button { width:36px; height:36px; border-radius:50%; border:1px solid var(--divider-color); background:var(--card-background-color); color:var(--primary-text-color); cursor:pointer; }
+  .dinfo { position:absolute; left:12px; bottom:12px; max-width:min(360px, calc(100% - 24px)); padding:12px 16px; border-radius:var(--ha-card-border-radius, 12px);
+           background:var(--card-background-color); border:1px solid var(--divider-color); box-shadow:0 2px 8px rgba(0,0,0,.2); }
+  .dinfo h3 { margin:0 0 4px; font-size:16px; font-weight:500; }
+  .dinfo .kind { font-size:12px; color:var(--secondary-text-color); }
+  .dinfo ul { margin:6px 0 8px; padding-left:18px; max-height:140px; overflow:auto; font-size:13px; }
+  :host([narrow]) .dinfo ul { max-height:70px; }
+  :host([narrow]) .dinfo { padding:8px 12px; }
+  .dhint { font-size:12px; color:var(--secondary-text-color); padding:0 12px 8px; }
+  .gk .chip[aria-pressed="true"] { background:var(--secondary-background-color); color:var(--primary-text-color); border-color:var(--primary-color); }
+  .legend-dot { width:10px; height:10px; display:inline-block; border-radius:50%; }
 `;
 
 const Base = typeof HTMLElement !== "undefined" ? HTMLElement : class {};
+
 class HaAutoWikiPanel extends Base {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
     this._pages = [];
     this._byPath = new Map();
-    this._current = "index.md";
+    this._current = HOME_PAGE;
+    this._mapPage = "overview/topics.md";
     this._query = "";
     this._kind = "";
     this._view = "page";
+    this._tab = "overview";
     this._built = false;
+    this._kinds = new Set(DEFAULT_KINDS);
+    this._sel = null;
+    this._vp = { x: 0, y: 0, k: 1 };
+    this._graph = { nodes: [], edges: [] };
   }
 
   set hass(hass) {
@@ -360,14 +611,23 @@ class HaAutoWikiPanel extends Base {
     return (UI[this.lang] || UI.en)[key] || key;
   }
 
+  $(sel) {
+    return this.shadowRoot.querySelector(sel);
+  }
+
   _syncProps() {
-    const menu = this.shadowRoot.querySelector("ha-menu-button");
+    const menu = this.$("ha-menu-button");
     if (menu) {
       menu.hass = this._hass;
       menu.narrow = this._narrow;
     }
   }
 
+  _icon(name) {
+    return `<ha-icon icon="${name}"></ha-icon>`;
+  }
+
+  // ------------------------------------------------------------ Laden
   async _load() {
     try {
       this._data = await this._hass.callWS({ type: "ha_auto_wiki/data" });
@@ -376,20 +636,27 @@ class HaAutoWikiPanel extends Base {
     }
     this._pages = this._data.pages || [];
     this._byPath = new Map(this._pages.map((p) => [p.path, p]));
+    this._graph = this._data.graph || { nodes: [], edges: [] };
+    if (!this._byPath.has(this._current)) this._current = this._byPath.has(HOME_PAGE) ? HOME_PAGE : "index.md";
     const fromHash = decodeURIComponent((location.hash || "").replace(/^#page=/, ""));
-    if (fromHash && this._byPath.has(fromHash)) this._current = fromHash;
-    this._build();
+    if (fromHash && this._byPath.has(fromHash)) this._route(fromHash);
+    this._renderChips();
     this._renderList();
     this._renderPage();
+    this._renderMap();
+    this._relayout = true;
+    if (this._tab === "diagram") this._renderDiagram();
+    this._updateToolbar();
   }
 
   async _rebuild() {
-    const btn = this.shadowRoot.querySelector("#rebuild");
+    const btn = this.$("#rebuild");
     if (btn) btn.disabled = true;
     try {
       await this._hass.callService("ha_auto_wiki", "rebuild_now", {});
     } finally {
       await this._load();
+      if (btn) btn.disabled = false;
     }
   }
 
@@ -398,92 +665,189 @@ class HaAutoWikiPanel extends Base {
     window.dispatchEvent(new CustomEvent("location-changed", { bubbles: true, composed: true }));
   }
 
-  _open(rawPath) {
-    const [path, anchor] = String(rawPath).split("#");
-    if (!this._byPath.has(path)) return;
-    this._current = path;
-    this._view = "page";
-    history.replaceState(null, "", `#page=${encodeURIComponent(path)}`);
-    this._renderPage();
-    this._renderList();
-    this._updateToolbar();
-    const content = this.shadowRoot.querySelector(".content");
-    content.scrollTop = 0;
-    if (anchor) {
-      const target = [...this.shadowRoot.querySelectorAll("article h2")].find((h) => slug(h.textContent) === anchor);
-      if (target) target.scrollIntoView();
-    }
-  }
-
-  _icon(name) {
-    return `<ha-icon icon="${name}"></ha-icon>`;
-  }
-
+  // ------------------------------------------------------------ Aufbau
   _build() {
+    if (this._built) return;
     const root = this.shadowRoot;
     root.innerHTML = `
       <style>${STYLE}</style>
-      <div class="toolbar">
-        <ha-menu-button id="menu"></ha-menu-button>
-        <ha-icon-button id="back" label="${esc(this.t("back"))}" hidden>${this._icon("mdi:arrow-left")}</ha-icon-button>
-        <div class="title" id="title"></div>
-        <ha-icon-button id="rebuild" label="${esc(this.t("rebuild"))}" title="${esc(this.t("rebuild"))}">${this._icon("mdi:refresh")}</ha-icon-button>
-      </div>
-      <div class="body" id="body" data-view="page">
-        <div class="nav">
-          <div class="searchwrap">
-            ${this._icon("mdi:magnify")}
-            <label for="search">${esc(this.t("search"))}</label>
-            <input class="search" id="search" type="search" autocomplete="off" value="${esc(this._query)}">
-          </div>
-          <div class="chips" id="chips"></div>
-          <div class="count" id="count"></div>
-          <ha-card><ul class="list" id="list"></ul></ha-card>
+      <div class="header">
+        <div class="toolbar">
+          <ha-menu-button id="menu"></ha-menu-button>
+          <ha-icon-button id="back" label="${esc(this.t("back"))}" hidden>${this._icon("mdi:arrow-left")}</ha-icon-button>
+          <div class="title" id="title"></div>
+          <ha-icon-button id="rebuild" label="${esc(this.t("rebuild"))}" title="${esc(this.t("rebuild"))}">${this._icon("mdi:refresh")}</ha-icon-button>
         </div>
-        <div class="content">
-          <div class="inner">
-            <div class="crumbs" id="crumbs"></div>
-            <div class="banner" id="banner"></div>
-            <ha-card class="pagecard"><div class="actions" id="actions"></div><article id="page"></article></ha-card>
-            <div class="meta" id="meta"></div>
+        <div class="tabs" role="tablist" id="tabs"></div>
+      </div>
+      <div class="pane" id="pane-overview">
+        <div class="body" id="body" data-view="page">
+          <div class="nav">
+            <div class="searchwrap">
+              ${this._icon("mdi:magnify")}
+              <label for="search" id="search-label"></label>
+              <input class="search" id="search" type="search" autocomplete="off" value="${esc(this._query)}">
+            </div>
+            <div class="chips" id="chips"></div>
+            <div class="count" id="count"></div>
+            <ha-card><ul class="list" id="list"></ul></ha-card>
+          </div>
+          <div class="content">
+            <div class="inner">
+              <div class="crumbs" id="crumbs"></div>
+              <div class="banner" id="banner"></div>
+              <ha-card class="pagecard"><div class="actions" id="actions"></div><article id="page"></article></ha-card>
+              <div class="meta" id="meta"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div class="pane" id="pane-map" hidden>
+        <div class="mapview"><div class="inner">
+          <div class="seg chips" id="seg"></div>
+          <ha-card class="pagecard"><article id="map-article"></article></ha-card>
+        </div></div>
+      </div>
+      <div class="pane" id="pane-diagram" hidden>
+        <div class="diagram">
+          <div class="dtools">
+            <div class="searchwrap">
+              ${this._icon("mdi:magnify")}
+              <label for="gsearch" id="gsearch-label"></label>
+              <input class="search" id="gsearch" type="search" autocomplete="off">
+            </div>
+            <div class="chips gk" id="gkinds"></div>
+          </div>
+          <div class="dhint" id="dhint"></div>
+          <div class="dstage" id="dstage">
+            <ha-card><svg class="graph" id="graph"></svg></ha-card>
+            <div class="zoom">
+              <button id="zin" title="" aria-label="+">+</button><button id="zout" title="" aria-label="-">−</button><button id="zfit" title="">⤢</button>
+            </div>
+            <div class="dinfo" id="dinfo" hidden></div>
           </div>
         </div>
       </div>`;
     this._built = true;
     this._syncProps();
-    root.querySelector("#search").addEventListener("input", (e) => {
+    this._renderLabels();
+    const on = (sel, ev, fn) => this.$(sel).addEventListener(ev, fn);
+    on("#search", "input", (e) => {
       this._query = e.target.value;
       this._view = "list";
       this._renderList();
       this._updateToolbar();
     });
-    root.querySelector("#search").addEventListener("focus", () => {
+    on("#search", "focus", () => {
       if (this._narrow && this._view !== "list") {
         this._view = "list";
         this._updateToolbar();
       }
     });
-    root.querySelector("#rebuild").addEventListener("click", () => this._rebuild());
-    root.querySelector("#back").addEventListener("click", () => {
+    on("#rebuild", "click", () => this._rebuild());
+    on("#back", "click", () => {
       this._view = this._view === "page" ? "list" : "page";
       this._updateToolbar();
     });
-    root.querySelector("#title").addEventListener("click", () => this._open("index.md"));
-    root.querySelector("#page").addEventListener("click", (e) => this._onLink(e));
-    root.querySelector("#crumbs").addEventListener("click", (e) => {
+    on("#title", "click", () => this._open(HOME_PAGE));
+    on("#page", "click", (e) => this._onLink(e, this._current));
+    on("#map-article", "click", (e) => this._onLink(e, this._mapPage));
+    on("#crumbs", "click", (e) => {
       const a = e.target.closest("a[data-path]");
       if (a) this._open(a.dataset.path);
     });
-    root.querySelector("#actions").addEventListener("click", (e) => {
+    on("#actions", "click", (e) => {
       const b = e.target.closest("[data-ha]");
       if (b) this._navigateHA(b.dataset.ha);
-      if (e.target.closest("#rebuild-btn")) this._rebuild();
     });
-    this._renderChips();
+    on("#tabs", "click", (e) => {
+      const b = e.target.closest("[data-tab]");
+      if (b) this._setTab(b.dataset.tab);
+    });
+    on("#seg", "click", (e) => {
+      const b = e.target.closest("[data-page]");
+      if (b) {
+        this._mapPage = b.dataset.page;
+        this._renderMap();
+      }
+    });
+    this._wireDiagram();
     this._updateToolbar();
   }
 
-  _onLink(e) {
+  _renderLabels() {
+    this.$("#search-label").textContent = this.t("search");
+    this.$("#gsearch-label").textContent = this.t("find_node");
+    this.$("#dhint").textContent = this.t("hint");
+    this.$("#zin").title = this.t("zoom_in");
+    this.$("#zout").title = this.t("zoom_out");
+    this.$("#zfit").title = this.t("fit");
+    this.$("#tabs").innerHTML = [
+      ["overview", "mdi:book-open-page-variant"],
+      ["map", "mdi:sitemap"],
+      ["diagram", "mdi:graph-outline"],
+    ]
+      .map(([k, icon]) => `<button class="tab" role="tab" data-tab="${k}" aria-selected="${this._tab === k}">${this._icon(icon)}<span>${esc(this.t("tab_" + k))}</span></button>`)
+      .join("");
+  }
+
+  _setTab(tab) {
+    this._tab = tab;
+    for (const k of ["overview", "map", "diagram"]) this.$(`#pane-${k}`).hidden = k !== tab;
+    this.shadowRoot.querySelectorAll(".tab").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+    if (tab === "diagram") this._renderDiagram();
+    this._updateToolbar();
+  }
+
+  _updateToolbar() {
+    const page = this._byPath.get(this._current);
+    const showBack = this._narrow && this._tab === "overview" && this._view === "page" && page && page.path !== HOME_PAGE;
+    this.$("#menu").hidden = !!showBack;
+    this.$("#back").hidden = !showBack;
+    this.$("#title").textContent = showBack ? page.title : this.t("title");
+    this.$("#body").dataset.view = this._view;
+  }
+
+  // ------------------------------------------------------------ Navigation
+  _route(path) {
+    const [p] = String(path).split("#");
+    if (p === "overview/topics.md" || p === "overview/day.md") {
+      this._mapPage = p;
+      this._setTab("map");
+      this._renderMap();
+    } else {
+      this._setTab("overview");
+      this._open(path);
+    }
+  }
+
+  _open(rawPath) {
+    const [path, anchor] = String(rawPath).split("#");
+    if (path === "overview/topics.md" || path === "overview/day.md") {
+      this._mapPage = path;
+      this._setTab("map");
+      this._renderMap();
+      if (anchor) this._scrollTo("#map-article", anchor);
+      return;
+    }
+    if (!this._byPath.has(path)) return;
+    this._current = path;
+    this._view = "page";
+    if (this._tab !== "overview") this._setTab("overview");
+    history.replaceState(null, "", `#page=${encodeURIComponent(path)}`);
+    this._renderPage();
+    this._renderList();
+    this._updateToolbar();
+    this.$(".content").scrollTop = 0;
+    if (anchor) this._scrollTo("#page", anchor);
+  }
+
+  _scrollTo(sel, anchor) {
+    const target = [...this.shadowRoot.querySelectorAll(`${sel} h2`)].find((h) => slug(h.textContent) === anchor);
+    if (target) target.scrollIntoView();
+  }
+
+  _onLink(e, from) {
     const a = e.target.closest("a[data-href]");
     if (!a) return;
     e.preventDefault();
@@ -492,23 +856,18 @@ class HaAutoWikiPanel extends Base {
       this._navigateHA(href); // echte Home-Assistant-Seite
       return;
     }
-    const target = resolvePath(this._current, href);
+    const target = resolvePath(from, href);
     if (target) this._open(target);
     else window.open(href, "_blank", "noopener");
   }
 
-  _updateToolbar() {
-    const root = this.shadowRoot;
-    const page = this._byPath.get(this._current);
-    const showBack = this._narrow && this._view === "page";
-    root.querySelector("#menu").hidden = showBack;
-    root.querySelector("#back").hidden = !showBack;
-    root.querySelector("#title").textContent = this._narrow && this._view === "page" && page && page.path !== "index.md" ? page.title : this._data?.home_title || this.t("title");
-    root.querySelector("#body").dataset.view = this._view;
+  // ------------------------------------------------------------ Übersicht
+  _articleHtml(page) {
+    return page ? renderMarkdown(page.text.replace(/^\[←[^\n]*\n+/, "")) : `<p class="empty">${esc(this.t("empty"))}</p>`;
   }
 
   _renderChips() {
-    const chips = this.shadowRoot.querySelector("#chips");
+    const chips = this.$("#chips");
     const kinds = ["", ...KINDS.filter((k) => !this._pages.length || this._pages.some((p) => p.kind === k))];
     chips.innerHTML = kinds
       .map((k) => `<button class="chip" data-kind="${k}" aria-pressed="${this._kind === k}">${k ? this._icon(ICONS[k]) : ""}${esc(this.t(k || "all"))}</button>`)
@@ -523,11 +882,9 @@ class HaAutoWikiPanel extends Base {
   }
 
   _renderList() {
-    const root = this.shadowRoot;
-    const list = root.querySelector("#list");
-    if (!list) return;
+    const list = this.$("#list");
     const pages = searchPages(this._pages, this._query, this._kind);
-    root.querySelector("#count").textContent = `${pages.length} ${this.t("results")}`;
+    this.$("#count").textContent = `${pages.length} ${this.t("results")}`;
     list.innerHTML = pages.length
       ? pages
           .slice(0, 500)
@@ -541,26 +898,271 @@ class HaAutoWikiPanel extends Base {
   }
 
   _renderPage() {
-    const root = this.shadowRoot;
-    const el = root.querySelector("#page");
-    if (!el) return;
-    const page = this._byPath.get(this._current) || this._byPath.get("index.md");
-    el.innerHTML = page ? renderMarkdown(page.text.replace(/^\[←[^\n]*\n+/, "")) : `<p class="empty">${esc(this.t("empty"))}</p>`;
-
-    root.querySelector("#crumbs").innerHTML = breadcrumbs(page, this._byPath)
-      .map((c) => `<a data-path="${esc(c.path)}">${c.kind === "home" ? this._icon(ICONS.home) + esc(this.t("home")) : esc(c.title)}</a>`)
-      .join(" <span>›</span> ");
-
+    const page = this._byPath.get(this._current) || this._byPath.get(HOME_PAGE) || this._byPath.get("index.md");
+    this.$("#page").innerHTML = this._articleHtml(page);
+    const crumbs = breadcrumbs(page, this._byPath);
+    const allPages = page && page.path === HOME_PAGE && this._byPath.has("index.md");
+    this.$("#crumbs").innerHTML =
+      crumbs.map((c) => `<a data-path="${esc(c.path)}">${c.kind === "home" ? this._icon(ICONS.home) + esc(this.t("tab_overview")) : esc(c.title)}</a>`).join(" <span>›</span> ") +
+      (allPages ? `<a data-path="index.md">${this._icon(ICONS.index)}${esc(this.t("all_pages"))}</a>` : "");
     const actions = [];
     if (page?.link) actions.push(`<button class="btn" data-ha="${esc(page.link)}">${this._icon("mdi:open-in-new")}${esc(this.t("open_ha"))}</button>`);
-    root.querySelector("#actions").innerHTML = actions.join("");
-    root.querySelector("#actions").style.display = actions.length ? "flex" : "none";
-
+    const box = this.$("#actions");
+    box.innerHTML = actions.join("");
+    box.style.display = actions.length ? "flex" : "none";
     const d = this._data || {};
-    root.querySelector("#banner").innerHTML = d.error
-      ? `<ha-alert alert-type="error" title="${esc(this.t("error"))}">${esc(d.error)}</ha-alert>`
-      : "";
-    root.querySelector("#meta").textContent = d.generated_at ? `${this.t("generated")}: ${d.generated_at}` : "";
+    this.$("#banner").innerHTML = d.error ? `<ha-alert alert-type="error" title="${esc(this.t("error"))}">${esc(d.error)}</ha-alert>` : "";
+    this.$("#meta").textContent = d.generated_at ? `${this.t("generated")}: ${d.generated_at}` : "";
+  }
+
+  // ------------------------------------------------------------ Landkarte
+  _renderMap() {
+    const options = [["overview/topics.md", "seg_topics"], ["overview/day.md", "seg_day"]].filter(([p]) => this._byPath.has(p));
+    this.$("#seg").innerHTML = options
+      .map(([p, k]) => `<button class="chip" data-page="${p}" aria-pressed="${this._mapPage === p}">${esc(this.t(k))}</button>`)
+      .join("");
+    this.$("#map-article").innerHTML = this._articleHtml(this._byPath.get(this._mapPage));
+  }
+
+  // ------------------------------------------------------------ Diagramm
+  _wireDiagram() {
+    const svg = this.$("#graph");
+    this._pointers = new Map();
+    svg.addEventListener("pointerdown", (e) => {
+      svg.setPointerCapture?.(e.pointerId);
+      this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      const nodeEl = e.target.closest?.(".gnode");
+      this._drag = { id: nodeEl?.dataset.id || null, moved: 0, last: { x: e.clientX, y: e.clientY } };
+      if (this._pointers.size === 2) this._pinch = this._pinchDistance();
+    });
+    svg.addEventListener("pointermove", (e) => {
+      if (!this._pointers.has(e.pointerId)) return;
+      const prev = this._pointers.get(e.pointerId);
+      this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (this._pointers.size === 2) {
+        const dist = this._pinchDistance();
+        if (this._pinch) this._zoomAt(dist / this._pinch, ...this._pinchCenter());
+        this._pinch = dist;
+        return;
+      }
+      const dx = e.clientX - prev.x;
+      const dy = e.clientY - prev.y;
+      if (!this._drag) return;
+      this._drag.moved += Math.abs(dx) + Math.abs(dy);
+      if (this._drag.id && this._pos?.has(this._drag.id)) {
+        const p = this._pos.get(this._drag.id);
+        p.x += dx / this._vp.k;
+        p.y += dy / this._vp.k;
+        this._updateNode(this._drag.id);
+      } else {
+        this._vp.x += dx;
+        this._vp.y += dy;
+        svg.classList.add("panning");
+        this._applyViewport();
+      }
+    });
+    const end = (e) => {
+      this._pointers.delete(e.pointerId);
+      this._pinch = null;
+      svg.classList.remove("panning");
+      const d = this._drag;
+      this._drag = null;
+      if (d && d.moved < 5 && e.type === "pointerup") this._select(d.id);
+    };
+    svg.addEventListener("pointerup", end);
+    svg.addEventListener("pointercancel", end);
+    svg.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      this._zoomAt(e.deltaY < 0 ? 1.15 : 1 / 1.15, e.clientX, e.clientY);
+    }, { passive: false });
+    this.$("#zin").addEventListener("click", () => this._zoomCenter(1.3));
+    this.$("#zout").addEventListener("click", () => this._zoomCenter(1 / 1.3));
+    this.$("#zfit").addEventListener("click", () => this._fit());
+    this.$("#gsearch").addEventListener("input", (e) => this._findNode(e.target.value));
+    this.$("#gkinds").addEventListener("click", (e) => {
+      const b = e.target.closest("[data-kind]");
+      if (!b) return;
+      const k = b.dataset.kind;
+      if (this._kinds.has(k)) this._kinds.delete(k);
+      else this._kinds.add(k);
+      this._sel = null;
+      this._relayout = true;
+      this._renderDiagram();
+    });
+    this.$("#dinfo").addEventListener("click", (e) => {
+      const open = e.target.closest("[data-open]");
+      if (open) this._open(open.dataset.open);
+      const sel = e.target.closest("[data-select]");
+      if (sel) this._select(sel.dataset.select, true);
+    });
+    if (typeof ResizeObserver !== "undefined") {
+      new ResizeObserver(() => {
+        if (this._tab === "diagram") this._sizeSvg();
+      }).observe(this.$("#dstage"));
+    }
+  }
+
+  _pinchDistance() {
+    const [a, b] = [...this._pointers.values()];
+    return Math.hypot(a.x - b.x, a.y - b.y) || 1;
+  }
+
+  _pinchCenter() {
+    const [a, b] = [...this._pointers.values()];
+    return [(a.x + b.x) / 2, (a.y + b.y) / 2];
+  }
+
+  _sizeSvg() {
+    const svg = this.$("#graph");
+    const r = svg.getBoundingClientRect();
+    if (r.width > 0) svg.setAttribute("viewBox", `0 0 ${Math.round(r.width)} ${Math.round(r.height)}`);
+  }
+
+  _applyViewport() {
+    const g = this.$("#viewport");
+    if (g) g.setAttribute("transform", `translate(${this._vp.x} ${this._vp.y}) scale(${this._vp.k})`);
+    this._updateLabels();
+  }
+
+  _zoomAt(factor, clientX, clientY) {
+    const r = this.$("#graph").getBoundingClientRect();
+    const px = clientX - r.left;
+    const py = clientY - r.top;
+    const k = Math.min(6, Math.max(0.15, this._vp.k * factor));
+    const f = k / this._vp.k;
+    this._vp.x = px - (px - this._vp.x) * f;
+    this._vp.y = py - (py - this._vp.y) * f;
+    this._vp.k = k;
+    this._applyViewport();
+  }
+
+  _zoomCenter(factor) {
+    const r = this.$("#graph").getBoundingClientRect();
+    this._zoomAt(factor, r.left + r.width / 2, r.top + r.height / 2);
+  }
+
+  _fit() {
+    if (!this._pos || !this._pos.size) return;
+    const r = this.$("#graph").getBoundingClientRect();
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of this._pos.values()) {
+      minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x);
+      minY = Math.min(minY, p.y); maxY = Math.max(maxY, p.y);
+    }
+    const pad = 40;
+    const k = Math.min((r.width - pad * 2) / Math.max(maxX - minX, 1), (r.height - pad * 2) / Math.max(maxY - minY, 1), 2.5);
+    this._vp = { k, x: r.width / 2 - ((minX + maxX) / 2) * k, y: r.height / 2 - ((minY + maxY) / 2) * k };
+    this._applyViewport();
+  }
+
+  _renderDiagram() {
+    const kinds = this.$("#gkinds");
+    const present = new Set((this._graph.nodes || []).map((n) => n.kind));
+    kinds.innerHTML = NODE_KINDS.filter((k) => present.has(k))
+      .map((k) => `<button class="chip" data-kind="${k}" aria-pressed="${this._kinds.has(k)}"><span class="legend-dot" style="background:${NODE_COLOR[k]}"></span>${esc(this.t("k_" + k))}</button>`)
+      .join("");
+    const svg = this.$("#graph");
+    const { nodes, edges } = visibleGraph(this._graph, this._kinds);
+    this._vis = { nodes, edges };
+    this._sizeSvg();
+    if (!nodes.length) {
+      svg.innerHTML = `<text x="50%" y="50%" text-anchor="middle" class="glabel">${esc(this.t("no_graph"))}</text>`;
+      this._pos = new Map();
+      return;
+    }
+    if (this._relayout || !this._pos) {
+      this._pos = layoutGraph(nodes, edges, { width: 1000, height: 700 });
+      this._relayout = false;
+      this._needFit = true;
+    }
+    svg.innerHTML = `<g id="viewport">
+      <g id="edges">${edges.map((e, i) => `<line class="gedge" data-i="${i}" data-s="${esc(e.source)}" data-t="${esc(e.target)}"></line>`).join("")}</g>
+      <g id="nodes">${nodes.map((n) => `<path class="gnode" data-id="${esc(n.id)}" fill="${NODE_COLOR[n.kind]}"><title>${esc(n.title)}</title></path>`).join("")}</g>
+      <g id="labels">${nodes.map((n) => `<text class="glabel ${n.kind}" data-id="${esc(n.id)}">${esc(n.title.length > 30 ? n.title.slice(0, 29) + "…" : n.title)}</text>`).join("")}</g>
+    </g>`;
+    for (const n of nodes) this._updateNode(n.id);
+    if (this._needFit) {
+      this._needFit = false;
+      this._fit();
+    } else this._applyViewport();
+    this._renderInfo();
+  }
+
+  _updateNode(id) {
+    const p = this._pos.get(id);
+    const node = this._vis.nodes.find((n) => n.id === id);
+    if (!p || !node) return;
+    const root = this.shadowRoot;
+    const el = root.querySelector(`.gnode[data-id="${CSS.escape(id)}"]`);
+    if (el) el.setAttribute("d", nodeShape(node.kind, p.x, p.y, NODE_SIZE[node.kind] || 7));
+    const label = root.querySelector(`.glabel[data-id="${CSS.escape(id)}"]`);
+    if (label) {
+      label.setAttribute("x", p.x + (NODE_SIZE[node.kind] || 7) + 4);
+      label.setAttribute("y", p.y + 4);
+    }
+    root.querySelectorAll(`.gedge[data-s="${CSS.escape(id)}"], .gedge[data-t="${CSS.escape(id)}"]`).forEach((line) => {
+      const a = this._pos.get(line.dataset.s);
+      const b = this._pos.get(line.dataset.t);
+      if (a && b) {
+        line.setAttribute("x1", a.x); line.setAttribute("y1", a.y);
+        line.setAttribute("x2", b.x); line.setAttribute("y2", b.y);
+      }
+    });
+  }
+
+  _select(id, center = false) {
+    this._sel = id && id !== this._sel ? id : center ? id : null;
+    if (center && this._sel && this._pos?.has(this._sel)) {
+      const r = this.$("#graph").getBoundingClientRect();
+      const p = this._pos.get(this._sel);
+      this._vp.x = r.width / 2 - p.x * this._vp.k;
+      this._vp.y = r.height / 2 - p.y * this._vp.k;
+      this._applyViewport();
+    }
+    this._renderInfo();
+  }
+
+  _updateLabels() {
+    const root = this.shadowRoot;
+    const sel = this._sel;
+    const near = sel ? neighborsOf(this._vis?.edges || [], sel) : null;
+    root.querySelectorAll(".glabel[data-id]").forEach((l) => {
+      const id = l.dataset.id;
+      const isTopic = l.classList.contains("topic");
+      const show = isTopic || this._vp.k > 1.4 || id === sel || (near && near.has(id));
+      l.style.display = show ? "" : "none";
+      l.classList.toggle("dim", !!sel && id !== sel && !(near && near.has(id)));
+    });
+    root.querySelectorAll(".gnode").forEach((n) => n.classList.toggle("dim", !!sel && n.dataset.id !== sel && !(near && near.has(n.dataset.id))));
+    root.querySelectorAll(".gedge").forEach((e) => {
+      const hot = !!sel && (e.dataset.s === sel || e.dataset.t === sel);
+      e.classList.toggle("hot", hot);
+      e.classList.toggle("dim", !!sel && !hot);
+    });
+  }
+
+  _renderInfo() {
+    this._updateLabels();
+    const box = this.$("#dinfo");
+    const node = (this._vis?.nodes || []).find((n) => n.id === this._sel);
+    if (!node) {
+      box.hidden = true;
+      return;
+    }
+    const near = [...neighborsOf(this._vis.edges, node.id)].map((id) => this._vis.nodes.find((n) => n.id === id)).filter(Boolean);
+    near.sort((a, b) => a.title.localeCompare(b.title));
+    const page = node.path && this._byPath.has(node.path) ? node.path : null;
+    box.innerHTML = `<h3>${esc(node.title)}</h3><div class="kind">${esc(this.t("k_" + node.kind))}</div>
+      ${near.length ? `<div class="kind">${esc(this.t("connected"))} (${near.length})</div><ul>${near.slice(0, 40).map((n) => `<li><a href="#" data-select="${esc(n.id)}" style="color:var(--primary-color)">${esc(n.title)}</a></li>`).join("")}</ul>` : ""}
+      ${page ? `<button class="btn" data-open="${esc(page)}">${this._icon("mdi:book-open-page-variant")}${esc(this.t("open_page"))}</button>` : ""}`;
+    box.hidden = false;
+  }
+
+  _findNode(text) {
+    const q = text.trim().toLowerCase();
+    if (!q) return;
+    const hit = (this._vis?.nodes || []).find((n) => n.title.toLowerCase().includes(q));
+    if (hit) this._select(hit.id, true);
   }
 }
 
@@ -568,5 +1170,5 @@ if (typeof customElements !== "undefined") {
   customElements.define("ha-auto-wiki-panel", HaAutoWikiPanel);
 }
 if (typeof module !== "undefined") {
-  module.exports = { renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS };
+  module.exports = { renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
 }

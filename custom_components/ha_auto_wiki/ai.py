@@ -36,7 +36,7 @@ PROVIDERS = (PROVIDER_MCP, PROVIDER_AI_TASK, PROVIDER_ANTHROPIC, PROVIDER_OPENAI
 DEFAULT_MODEL = {PROVIDER_ANTHROPIC: "claude-haiku-5-5", PROVIDER_OPENAI: "llama3.1", PROVIDER_MCP: "MCP", PROVIDER_AI_TASK: "AI Task"}
 DEFAULT_BASE_URL = {PROVIDER_ANTHROPIC: "https://api.anthropic.com", PROVIDER_OPENAI: "http://localhost:11434/v1", PROVIDER_MCP: "", PROVIDER_AI_TASK: ""}
 ANTHROPIC_VERSION = "2023-06-01"
-PROMPT_VERSION = 1
+PROMPT_VERSION = 2
 MAX_YAML_CHARS = 6000
 MAX_LOCAL_CHARS = 3500
 MAX_OUTPUT_TOKENS = 700
@@ -118,6 +118,29 @@ class AiInput:
     yaml: str
 
 
+OVERVIEW_PROMPT = {
+    "de": (
+        "Du schreibst die Einleitung für das Wiki einer Home-Assistant-Installation, für Menschen ohne Vorwissen. "
+        "Nutze ausschließlich die gelieferten Fakten und erfinde keine Geräte, Räume oder Funktionen. "
+        "Schreibe auf Deutsch in einfachen, kurzen Sätzen. Erkläre in 3 bis 5 Sätzen, was die Installation insgesamt macht "
+        "und welches Alltagsproblem sie für die Bewohner löst (Komfort, Energie, Sicherheit, Hobbys), und nenne die wichtigsten Themen. "
+        "Maximal 120 Wörter, ein Absatz, kein Markdown."
+    ),
+    "en": (
+        "You write the introduction for the wiki of a Home Assistant installation, for people with no prior knowledge. "
+        "Use only the facts provided and never invent devices, rooms or features. "
+        "Write in English with short, simple sentences. In 3 to 5 sentences explain what the installation does overall "
+        "and which everyday problem it solves for the residents (comfort, energy, security, hobbies), and name the main topics. "
+        "At most 120 words, one paragraph, no Markdown."
+    ),
+}
+
+
+def system_prompt(kind: str, language: str) -> str:
+    table = OVERVIEW_PROMPT if kind == "overview" else SYSTEM_PROMPT
+    return table.get(language, table["en"])
+
+
 def build_prompt(item: AiInput, language: str, redactor: Redactor) -> str:
     """Nutzer-Prompt; wird vollständig geschwärzt, bevor er das Haus verlässt."""
     kind = {"automation": "Automation", "script": "Skript"}.get(item.kind, item.kind) if language == "de" else item.kind
@@ -128,7 +151,10 @@ def build_prompt(item: AiInput, language: str, redactor: Redactor) -> str:
     if item.description:
         parts.append(f"{'Beschreibung vom Nutzer' if language == 'de' else 'Description by the user'}: {item.description}")
     parts.append(f"{'Automatisch erzeugte Erklärung' if language == 'de' else 'Automatically generated explanation'}:\n{item.local_text[:MAX_LOCAL_CHARS]}")
-    parts.append(f"{'Konfiguration (YAML)' if language == 'de' else 'Configuration (YAML)'}:\n{item.yaml[:MAX_YAML_CHARS]}")
+    if item.kind == "overview":
+        parts.append(f"{'Fakten über das System' if language == 'de' else 'Facts about the system'}:\n{item.yaml[:MAX_YAML_CHARS]}")
+    else:
+        parts.append(f"{'Konfiguration (YAML)' if language == 'de' else 'Configuration (YAML)'}:\n{item.yaml[:MAX_YAML_CHARS]}")
     return redactor.redact("\n\n".join(parts))
 
 
@@ -142,8 +168,8 @@ class AiError(Exception):
     """Anfrage an den Anbieter fehlgeschlagen."""
 
 
-async def async_complete(session: aiohttp.ClientSession, settings: AiSettings, language: str, prompt: str) -> str:
-    system = SYSTEM_PROMPT.get(language, SYSTEM_PROMPT["en"])
+async def async_complete(session: aiohttp.ClientSession, settings: AiSettings, language: str, prompt: str, kind: str = "") -> str:
+    system = system_prompt(kind, language)
     timeout = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
     try:
         if settings.provider == PROVIDER_ANTHROPIC:
@@ -220,11 +246,11 @@ class AiCache:
         await self._store.async_save({"entries": self.entries})
 
 
-async def async_complete_ai_task(hass: HomeAssistant, settings: AiSettings, language: str, prompt: str) -> str:
+async def async_complete_ai_task(hass: HomeAssistant, settings: AiSettings, language: str, prompt: str, kind: str = "") -> str:
     """Über eine in Home Assistant eingerichtete KI (AI Task), ohne eigenen Schlüssel im Wiki."""
     from homeassistant.components import ai_task  # noqa: PLC0415
 
-    instructions = f"{SYSTEM_PROMPT.get(language, SYSTEM_PROMPT['en'])}\n\n{prompt}"
+    instructions = f"{system_prompt(kind, language)}\n\n{prompt}"
     try:
         result = await ai_task.async_generate_data(
             hass, task_name="Auto Wiki", entity_id=settings.ai_task_entity or None, instructions=instructions

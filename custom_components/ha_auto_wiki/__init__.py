@@ -82,6 +82,7 @@ class WikiManager:
         self.ai_index: dict[str, tuple[Any, str]] = {}  # Seitenpfad -> (AiInput, Hash)
         self._secrets: set[str] = set()
         self.pages: list[Page] = []
+        self.graph: dict[str, Any] = {"nodes": [], "edges": []}
         self.generated_at: str | None = None
         self.last_error: str | None = None
         self._lock = asyncio.Lock()
@@ -110,14 +111,16 @@ class WikiManager:
             await self.ai_cache.async_load()
         # Rendern ist reines Python auf Kopien der Daten: im Executor, damit
         # auch 400+ Automationen den Event-Loop nicht blockieren.
-        pages, ai_inputs = await hass.async_add_executor_job(_render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None)
+        pages, ai_inputs, graph = await hass.async_add_executor_job(_render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None)
         placeholders = tuple(TEXTS[lang]["notes_placeholder"] for lang in TEXTS)
         result = await hass.async_add_executor_job(
-            write_pages, str(self.output_dir), {p.path: p.text for p in pages}, placeholders
+            write_pages, str(self.output_dir), {p.path: p.text for p in pages}, placeholders,
+            tuple(TEXTS[lang]["ov_vision_placeholder"] for lang in TEXTS),
         )
         for page in pages:
             page.text = result.pages.get(page.path, page.text)  # inkl. erhaltener Notizen
         self.pages = pages
+        self.graph = graph
         self.generated_at = snapshot.generated_at
         _LOGGER.info(
             "Wiki aktualisiert: %s Seiten (%s geschrieben, %s unverändert, %s entfernt, %s verwaist) in %s",
@@ -184,9 +187,9 @@ class WikiManager:
                 try:
                     prompt = build_prompt(item, self.language, redactor)
                     if self.ai.provider == PROVIDER_AI_TASK:
-                        text = await async_complete_ai_task(self.hass, self.ai, self.language, prompt)
+                        text = await async_complete_ai_task(self.hass, self.ai, self.language, prompt, item.kind)
                     else:
-                        text = await async_complete(session, self.ai, self.language, prompt)
+                        text = await async_complete(session, self.ai, self.language, prompt, item.kind)
                 except AiError as err:
                     _LOGGER.warning("KI-Erklärung für %s fehlgeschlagen (%s), der lokale Text bleibt", item.path, err)
                     self.ai_cache.set_failed(item.path, digest, dt_util.utcnow().timestamp() + 3600)
@@ -201,13 +204,14 @@ class WikiManager:
             self.schedule()  # Seiten mit den neuen KI-Texten neu schreiben (und ggf. nächste Runde)
 
 
-def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None) -> tuple[list[Page], list[Any]]:
+def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None) -> tuple[list[Page], list[Any], dict[str, Any]]:
     renderer = MarkdownRenderer(snapshot, ai_lookup if ai_lookup else None)
     pages = renderer.render()
     redactor = Redactor(secrets)
     for page in pages:
         page.text = redactor.redact(page.text)
-    return pages, renderer.ai_inputs
+    graph = renderer.system_map.to_graph() if getattr(renderer, "system_map", None) else {"nodes": [], "edges": []}
+    return pages, renderer.ai_inputs, graph
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
@@ -298,6 +302,7 @@ def ws_get_data(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
         msg["id"],
         {
             "pages": [asdict(p) for p in manager.pages],
+            "graph": manager.graph,
             "generated_at": manager.generated_at,
             "language": manager.language,
             "error": manager.last_error,

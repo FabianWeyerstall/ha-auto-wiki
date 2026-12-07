@@ -42,13 +42,16 @@ class Topic:
     devices: list[str] = field(default_factory=list)
     helpers: list[str] = field(default_factory=list)  # Namen
     touches: dict[str, list[str]] = field(default_factory=dict)  # Themen-Key -> gemeinsame Namen
-    guessed: set[str] = field(default_factory=set)  # Seitenpfade, die nur vermutet hier einsortiert sind
+    item_devices: dict[str, set[str]] = field(default_factory=dict)  # Seitenpfad -> Namen der genutzten Geräte
+    guessed: set[str] = field(default_factory=set)
+    guessed_devices: set[str] = field(default_factory=set)  # Geräte, die nur wegen ihres Namens hier stehen  # Seitenpfade, die nur vermutet hier einsortiert sind
 
 
 @dataclass
 class SystemMap:
     topics: list[Topic] = field(default_factory=list)
     loose_dashboards: list[Any] = field(default_factory=list)
+    loose_devices: list[tuple[str, str | None]] = field(default_factory=list)  # (Gerät, Bereich) ohne Thema
     topic_of: dict[str, str] = field(default_factory=dict)  # Seitenpfad der Automation/des Skripts -> Themen-Key
 
     def to_graph(self) -> dict[str, list[dict[str, Any]]]:
@@ -71,9 +74,19 @@ class SystemMap:
                 edges.append({"source": tid, "target": node(f"area:{area}", "area", area), "rel": "located_in"})
             for helper in topic.helpers:
                 edges.append({"source": tid, "target": node(f"helper:{helper}", "helper", helper), "rel": "uses"})
+            for dev in topic.devices:
+                did = node(f"device:{dev}", "device", dev)
+                edges.append({"source": tid, "target": did, "rel": "has"})
+                for a in topic.items:
+                    if dev in topic.item_devices.get(a.path, ()):
+                        edges.append({"source": f"{a.item.kind}:{a.path}", "target": did, "rel": "uses"})
             for other, via in topic.touches.items():
                 if topic.key < other:
                     edges.append({"source": tid, "target": f"topic:{other}", "rel": "shares", "via": ", ".join(via[:3])})
+        for name, area in self.loose_devices:
+            did = node(f"device:{name}", "device", name, loose=True)
+            if area:
+                edges.append({"source": did, "target": node(f"area:{area}", "area", area), "rel": "located_in"})
         return {"nodes": list(nodes.values()), "edges": edges}
 
 
@@ -154,6 +167,9 @@ def build_system_map(snapshot: Any, items: list[Any], dashboards: list[Any], das
         infos = [s.info(e) for e in topic.entities]
         topic.areas = sorted({i.area for i in infos if i.area} | {a.item.area for a in topic.items if a.item.area})
         topic.devices = sorted({i.device for i in infos if i.device and not _is_helper(i.entity_id)})
+        for a in topic.items:
+            used = {s.info(e).device for e in a.entities if s.info(e).device and not _is_helper(e)}
+            topic.item_devices[a.path] = {d for d in used if d in topic.devices}
         topic.helpers = sorted({i.name for i in infos if _is_helper(i.entity_id)})
         topic.items.sort(key=lambda a: (a.item.kind, a.title.lower()))
 
@@ -171,8 +187,25 @@ def build_system_map(snapshot: Any, items: list[Any], dashboards: list[Any], das
             shared = {e for e in mine & theirs if e.split(".", 1)[0] not in COMMON_DOMAINS}
             if shared:
                 topic.touches[other] = sorted(s.name(e) for e in shared)
+    # 6) Geräte, die in keiner Automation vorkommen: über den Label-Namen im Gerätenamen (vermutet) oder „ohne Thema“
+    known = {d for topic in topics.values() for d in topic.devices}
+    loose_devices: list[tuple[str, str | None]] = []
+    by_label = [(topic.name.lower(), topic) for topic in topics.values() if topic.origin == "label"]
+    for dev in sorted(s.devices.values(), key=lambda d: d.name.lower()):
+        if dev.name in known:
+            continue
+        match = next((tp for needle, tp in by_label if needle and needle in dev.name.lower()), None)
+        if match:
+            match.devices.append(dev.name)
+            match.devices.sort()
+            if dev.area and dev.area not in match.areas:
+                match.areas.append(dev.area)
+                match.areas.sort()
+            match.guessed_devices.add(dev.name)
+        else:
+            loose_devices.append((dev.name, dev.area))
     ordered = sorted(topics.values(), key=lambda x: ({"label": 0, "domain": 1, "other": 2}[x.origin], x.name.lower()))
-    return SystemMap(topics=ordered, loose_dashboards=loose, topic_of=topic_of)
+    return SystemMap(topics=ordered, loose_dashboards=loose, loose_devices=loose_devices, topic_of=topic_of)
 
 
 # ------------------------------------------------------------------ Tagesablauf
@@ -319,7 +352,8 @@ def render_topics(smap: SystemMap, renderer: Any, t: Any, slugify: Any, md_escap
             body += [f"**{t('areas')}:** " + ", ".join(link(p, f"areas/{slugify(a)}.md", a) for a in topic.areas), ""]
         if topic.devices:
             more = f" (+{len(topic.devices) - 8})" if len(topic.devices) > 8 else ""
-            body += [f"**{t('devices')}:** " + ", ".join(md_escape(d) for d in topic.devices[:8]) + more, ""]
+            shown = [md_escape(d) + (f" _({t('ov_by_name')})_" if d in topic.guessed_devices else "") for d in topic.devices[:8]]
+            body += [f"**{t('devices')}:** " + ", ".join(shown) + more, ""]
         if topic.helpers:
             more = f" (+{len(topic.helpers) - 8})" if len(topic.helpers) > 8 else ""
             body += [f"**{t('ov_helpers')}:** " + ", ".join(md_escape(h) for h in topic.helpers[:8]) + more, ""]
@@ -342,6 +376,14 @@ def render_topics(smap: SystemMap, renderer: Any, t: Any, slugify: Any, md_escap
     if smap.loose_dashboards:
         body += [f"## {t('ov_loose')}", "", t("ov_loose_text"), ""]
         body += [f"- {link(p, f'dashboards/{slugify(d.url_path)}.md', d.title)}" for d in smap.loose_dashboards] + [""]
+    if smap.loose_devices:
+        by_area: dict[str, list[str]] = defaultdict(list)
+        for name, area in smap.loose_devices:
+            by_area[area or t("no_area")].append(name)
+        body += [f"## {t('ov_loose_devices')}", "", t("ov_loose_devices_text"), ""]
+        for area in sorted(by_area, key=lambda x: (x == t("no_area"), x.lower())):
+            body.append(f"- **{md_escape(area)}:** " + ", ".join(md_escape(n) for n in by_area[area]))
+        body.append("")
     body += [f"## {t('ov_how_sure')}", ""]
     body += [t("ov_how_sure_text"), ""]
     return body
@@ -374,3 +416,114 @@ def render_day(day: dict[str, list[tuple[int, str, Any]]], smap: SystemMap, rend
             body.append(f"- {head}{link(p, a.path, a.title)}{off}" + (f" – {text}" if text else ""))
         body.append("")
     return body
+
+
+# ------------------------------------------------------------------ Das große Ganze
+PATTERN_CATEGORY = {
+    "presence_sim": "security", "open_alert": "security", "window_heating": "energy",
+    "motion_light": "comfort", "motion_light_delay": "comfort", "cover_sun": "comfort", "schedule": "comfort",
+    "remote": "comfort", "presence": "comfort", "battery": "monitoring", "threshold_alert": "monitoring",
+}
+TOPIC_CATEGORY = {"light": "comfort", "covers": "comfort", "audio": "comfort", "switches": "comfort", "heating": "energy",
+                  "security": "security", "cleaning": "comfort", "notifications": "monitoring", "other": "other"}
+CATEGORIES = ("comfort", "energy", "security", "monitoring", "other")
+HELPER_DOMAIN_NAMES = ("input_boolean", "input_number", "input_select", "input_text", "input_datetime", "input_button", "counter", "timer", "schedule")
+
+
+def categorize(smap: SystemMap) -> tuple[dict[str, list[Any]], list[Topic]]:
+    """Automationen/Skripte in Alltags-Kategorien; Themen aus Labels bilden eigene „Themen und Hobbys“."""
+    cats: dict[str, list[Any]] = {c: [] for c in CATEGORIES}
+    projects = [topic for topic in smap.topics if topic.origin == "label"]
+    for topic in smap.topics:
+        if topic.origin == "label":
+            continue
+        for a in topic.items:
+            patterns = [PATTERN_CATEGORY[p] for p in getattr(a, "patterns", []) if p in PATTERN_CATEGORY]
+            cats[patterns[0] if patterns else TOPIC_CATEGORY.get(topic.key, "other")].append(a)
+    return cats, projects
+
+
+def big_picture_facts(snapshot: Any, items: list[Any], dashboards: list[Any], smap: SystemMap) -> dict[str, int]:
+    s = snapshot
+    helpers = [e for e in s.entities if e.split(".", 1)[0] in HELPER_DOMAIN_NAMES]
+    areas = set(s.areas) | {i.area for i in s.entities.values() if i.area}
+    autos = [a for a in items if a.item.kind == "automation"]
+    return {
+        "devices": len(s.devices), "areas": len(areas), "entities": len(s.entities),
+        "automations": len(autos), "active": sum(1 for a in autos if a.item.state != "off"),
+        "scripts": len(items) - len(autos), "dashboards": len(dashboards),
+        "integrations": len(set(s.integrations) | {i.integration for i in s.entities.values() if i.integration}),
+        "helpers": len(helpers), "topics": len(smap.topics),
+    }
+
+
+def render_big_picture(renderer: Any, snapshot: Any, items: list[Any], dashboards: list[Any], smap: SystemMap,
+                       t: Any, slugify: Any, md_escape: Any) -> tuple[list[str], str]:
+    """Markdown-Zeilen der Einstiegsseite und die Faktenliste für die optionale KI-Erklärung."""
+    s = snapshot
+    p = "overview/big-picture.md"
+    link = renderer.link
+    f = big_picture_facts(s, items, dashboards, smap)
+    cats, projects = categorize(smap)
+    facts = [t("ov_facts_numbers", **f)]
+
+    body = [f"## {t('ov_vision_heading')}", "", t("ov_vision_placeholder"), ""]
+    body += [f"## {t('ov_what_is')}", "", t("ov_what_is_text", **f), ""]
+    body += ["{{AI}}"]  # Platzhalter für die optionale KI-Erklärung
+
+    body += [f"## {t('ov_numbers')}", ""]
+    for key in ("devices", "areas", "automations", "scripts", "dashboards", "integrations", "helpers"):
+        extra = f" ({t('ov_active', n=f['active'])})" if key == "automations" and f["automations"] else ""
+        body.append(f"- **{f[key]}** {t('ov_num_' + key)}{extra}")
+    body.append("")
+
+    body += [f"## {t('ov_does')}", "", t("ov_does_intro"), ""]
+    any_cat = False
+    for cat in CATEGORIES:
+        rows = cats[cat]
+        if not rows:
+            continue
+        any_cat = True
+        examples = ", ".join(link(p, a.path, a.title) for a in rows[:3])
+        body.append(f"- **{t('ov_cat_' + cat)}:** {t('ov_cat_' + cat + '_text')} ({t('ov_cat_count', n=len(rows))}: {examples}{' …' if len(rows) > 3 else ''})")
+        facts.append(f"{t('ov_cat_' + cat)}: {len(rows)} ({', '.join(a.title for a in rows[:4])})")
+    if projects:
+        any_cat = True
+        names = ", ".join(link(p, f"overview/topics.md#{slugify(tp.name)}", tp.name) for tp in projects)
+        body.append(f"- **{t('ov_cat_projects')}:** {t('ov_cat_projects_text')} ({names})")
+        facts.append(f"{t('ov_cat_projects')}: " + ", ".join(tp.name for tp in projects))
+    if not any_cat:
+        body.append(t("none"))
+    body.append("")
+
+    body += [f"## {t('ov_blocks')}", "", t("ov_blocks_intro", link=link(p, "overview/topics.md", t("ov_topics_title"))), ""]
+    for topic in smap.topics:
+        autos = sum(1 for a in topic.items if a.item.kind == "automation")
+        scripts = len(topic.items) - autos
+        parts = [t("ov_block_counts", a=autos, s=scripts)]
+        if topic.areas:
+            parts.append(t("ov_block_areas", areas=", ".join(topic.areas[:4]) + (" …" if len(topic.areas) > 4 else "")))
+        if topic.dashboards:
+            parts.append(t("ov_block_dash", dash=", ".join(link(p, f"dashboards/{slugify(d.url_path)}.md", d.title) for d in topic.dashboards[:2])))
+        body.append(f"- **{link(p, 'overview/topics.md#' + slugify(topic.name), topic.name)}:** " + " · ".join(parts))
+        facts.append(f"{topic.name} ({t('ov_conf_' + topic.confidence)}): " + "; ".join(a.title for a in topic.items[:5]))
+    body.append("")
+
+    body += [f"## {t('ov_operate')}", "", t("ov_operate_text"), ""]
+    if dashboards:
+        body += [f"- **{t('dashboards')}:** " + ", ".join(link(p, f"dashboards/{slugify(d.url_path)}.md", d.title) for d in dashboards[:8])]
+    helper_names = sorted({i.name for e, i in s.entities.items() if e.split(".", 1)[0] in HELPER_DOMAIN_NAMES})
+    if helper_names:
+        body.append(f"- **{t('ov_helpers')}:** {t('ov_helpers_text', n=len(helper_names))} " + ", ".join(md_escape(h) for h in helper_names[:6]) + (" …" if len(helper_names) > 6 else ""))
+    body.append("")
+
+    integ = Counter(i.integration for i in s.entities.values() if i.integration)
+    body += [f"## {t('ov_runs_on')}", "", t("ov_runs_on_text"), ""]
+    for domain, count in integ.most_common(12):
+        title = s.integrations[domain].title if domain in s.integrations else domain
+        body.append(f"- {link(p, f'integrations/{slugify(domain)}.md', title)} ({count} {t('ov_entities')})")
+    if len(integ) > 12:
+        body.append(f"- {t('ov_more', n=len(integ) - 12)}")
+    body += ["", t("ov_addons_note"), ""]
+    facts.append(t("ov_facts_integrations") + ": " + ", ".join(s.integrations[d].title if d in s.integrations else d for d, _ in integ.most_common(8)))
+    return body, "\n".join(facts)

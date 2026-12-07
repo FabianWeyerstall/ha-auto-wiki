@@ -308,3 +308,17 @@ async def test_services_report_disabled_ai(hass: HomeAssistant, tmp_path: Path):
             assert "Konfigurieren" in str(err)
         else:
             raise AssertionError("Fehler erwartet")
+
+
+async def test_big_picture_explanation_via_service(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
+    await _setup(hass, tmp_path, ai_enabled=True, ai_provider="mcp")
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    pending = await hass.services.async_call(DOMAIN, "pending_explanations", {"limit": 50}, blocking=True, return_response=True)
+    assert "overview/big-picture.md" in [p["path"] for p in pending["pending"]]
+    await hass.services.async_call(DOMAIN, "save_explanation", {
+        "path": "overview/big-picture.md", "text": "Dieses Zuhause schaltet Licht und warnt bei Hitze.", "model": "Claude"}, blocking=True)
+    await _settle(hass)
+    text = (tmp_path / "wiki" / "overview" / "big-picture.md").read_text(encoding="utf-8")
+    assert "## KI-Erklärung" in text and "Dieses Zuhause schaltet Licht" in text
+    assert aioclient_mock.call_count == 0

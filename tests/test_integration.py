@@ -109,6 +109,7 @@ async def test_rebuild_service_writes_wiki(ha: HomeAssistant, tmp_path: Path):
     paths = {p["path"] for p in result["pages"]}
     assert "automations/bbq-ziel-1.md" in paths
     assert result["language"] == "de"
+    assert "overview/big-picture.md" in paths
 
 
 async def test_notes_survive_rebuild(ha: HomeAssistant, tmp_path: Path):
