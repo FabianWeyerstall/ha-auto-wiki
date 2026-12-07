@@ -135,3 +135,13 @@ def test_graph_has_devices_and_loose_devices():
     ids = {n["id"] for n in graph["nodes"]}
     assert all(e["source"] in ids and e["target"] in ids for e in graph["edges"])
     assert any(e["rel"] == "uses" and e["target"] == "device:Grillthermometer" for e in graph["edges"])
+
+
+def test_unlabeled_items_listed_with_suggestion_and_hint():
+    renderer, pages = render()
+    unl = renderer.system_map.unlabeled
+    assert unl and all(u["entity_id"] and u["ha_url"].startswith("/config/") for u in unl)
+    garraum = next(u for u in unl if u["path"] == "automations/1700000000001.md")
+    assert garraum["suggestion"] == "BBQ" and garraum["label_exists"] and garraum["basis"] == "entities"
+    text = pages["overview/topics.md"].text
+    assert "## Ohne Label" in text and "Vorschlag: Label „BBQ“" in text and "(/config/labels/dashboard)" in text
