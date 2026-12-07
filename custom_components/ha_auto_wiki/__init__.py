@@ -25,7 +25,7 @@ from homeassistant.util import dt as dt_util
 
 from .ai import PROVIDER_AI_TASK, PROVIDER_MCP, AiCache, AiError, AiSettings, async_complete, async_complete_ai_task, build_prompt, content_hash
 from .collector import async_collect
-from .mcp_tools import API_ID, WikiLLMApi
+from .mcp_tools import API_ID, WikiLLMApi, async_register_services
 from .const import (
     CONF_LANGUAGE,
     CONF_OUTPUT_DIR,
@@ -215,6 +215,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             await manager.async_rebuild()
 
     hass.services.async_register(DOMAIN, SERVICE_REBUILD_NOW, _rebuild_now, schema=vol.Schema({}))
+    async_register_services(hass)
     websocket_api.async_register_command(hass, ws_get_data)
     return True
 

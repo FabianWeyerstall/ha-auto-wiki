@@ -1,1 +1,43 @@
 rebuild_now:
+
+search:
+  fields:
+    query:
+      required: true
+      example: "bbq"
+      selector:
+        text:
+    kind:
+      selector:
+        select:
+          options: [automation, script, dashboard, project, area, integration]
+get_page:
+  fields:
+    path:
+      required: true
+      example: "automations/flur.md"
+      selector:
+        text:
+pending_explanations:
+  fields:
+    limit:
+      default: 10
+      selector:
+        number:
+          min: 1
+          max: 50
+save_explanation:
+  fields:
+    path:
+      required: true
+      example: "automations/flur.md"
+      selector:
+        text:
+    text:
+      required: true
+      selector:
+        text:
+          multiline: true
+    model:
+      selector:
+        text:

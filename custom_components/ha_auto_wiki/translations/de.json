@@ -97,6 +97,58 @@
     "rebuild_now": {
       "name": "Wiki jetzt neu erzeugen",
       "description": "Erzeugt alle Wiki-Seiten sofort neu, ohne auf die nächste Änderung zu warten."
+    },
+    "search": {
+      "name": "Wiki durchsuchen",
+      "description": "Sucht Wiki-Seiten nach Wörtern und liefert Pfade und Titel.",
+      "fields": {
+        "query": {
+          "name": "Suche",
+          "description": "Wörter, die alle vorkommen müssen."
+        },
+        "kind": {
+          "name": "Typ",
+          "description": "Optionaler Seitentyp."
+        }
+      }
+    },
+    "get_page": {
+      "name": "Wiki-Seite lesen",
+      "description": "Liefert den Seitentext (ohne Geheimnisse) und die aktuelle KI-Erklärung.",
+      "fields": {
+        "path": {
+          "name": "Pfad",
+          "description": "Seitenpfad, z. B. automations/flur.md."
+        }
+      }
+    },
+    "pending_explanations": {
+      "name": "Offene Erklärungen auflisten",
+      "description": "Listet Automationen/Skripte ohne aktuelle KI-Erklärung.",
+      "fields": {
+        "limit": {
+          "name": "Limit",
+          "description": "Maximale Anzahl."
+        }
+      }
+    },
+    "save_explanation": {
+      "name": "KI-Erklärung speichern",
+      "description": "Speichert eine Erklärung für eine Seite. Sie wird als KI-generiert gekennzeichnet, Geheimnisse werden nochmals entfernt.",
+      "fields": {
+        "path": {
+          "name": "Pfad",
+          "description": "Seitenpfad."
+        },
+        "text": {
+          "name": "Text",
+          "description": "Die Erklärung (10 bis 4000 Zeichen)."
+        },
+        "model": {
+          "name": "Modell",
+          "description": "Name in der Kennzeichnung (optional)."
+        }
+      }
     }
   }
 }
