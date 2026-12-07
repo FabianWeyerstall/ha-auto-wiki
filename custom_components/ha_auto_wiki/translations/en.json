@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Set up Auto Wiki",
-        "description": "Generates a wiki of your Home Assistant installation as Markdown files under /config/<folder>.",
+        "description": "Generates a wiki of your Home Assistant installation as Markdown files under a folder inside /config.",
         "data": {
           "language": "Wiki language",
           "output_dir": "Output folder (relative to /config)",

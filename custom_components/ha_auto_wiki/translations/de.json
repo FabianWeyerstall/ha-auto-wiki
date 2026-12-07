@@ -3,7 +3,7 @@
     "step": {
       "user": {
         "title": "Auto Wiki einrichten",
-        "description": "Erzeugt ein Wiki deiner Home-Assistant-Installation als Markdown-Dateien unter /config/<Ordner>.",
+        "description": "Erzeugt ein Wiki deiner Home-Assistant-Installation als Markdown-Dateien unter einem Ordner in /config.",
         "data": {
           "language": "Sprache des Wikis",
           "output_dir": "Ausgabeordner (relativ zu /config)",
