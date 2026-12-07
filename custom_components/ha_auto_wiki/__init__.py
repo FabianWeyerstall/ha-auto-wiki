@@ -15,15 +15,17 @@ from homeassistant.components.http import StaticPathConfig
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import EVENT_HOMEASSISTANT_STARTED
 from homeassistant.core import CoreState, Event, HomeAssistant, ServiceCall, callback
-from homeassistant.helpers import config_validation as cv
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import config_validation as cv, llm
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.typing import ConfigType
 
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
-from .ai import AiCache, AiError, AiSettings, async_complete, build_prompt, content_hash
+from .ai import PROVIDER_AI_TASK, PROVIDER_MCP, AiCache, AiError, AiSettings, async_complete, async_complete_ai_task, build_prompt, content_hash
 from .collector import async_collect
+from .mcp_tools import API_ID, WikiLLMApi
 from .const import (
     CONF_LANGUAGE,
     CONF_OUTPUT_DIR,
@@ -76,6 +78,8 @@ class WikiManager:
         self.ai_cache = AiCache(hass)
         self._ai_task: asyncio.Task | None = None
         self.ai_pending = 0
+        self.ai_index: dict[str, tuple[Any, str]] = {}  # Seitenpfad -> (AiInput, Hash)
+        self._secrets: set[str] = set()
         self.pages: list[Page] = []
         self.generated_at: str | None = None
         self.last_error: str | None = None
@@ -129,8 +133,31 @@ class WikiManager:
         entry = self.ai_cache.get(item.path, content_hash(item, self.language, self.ai))
         return (entry["text"], entry.get("model", self.ai.model), entry.get("ts", "")) if entry else None
 
+    def current_explanation(self, path: str) -> str | None:
+        entry = self.ai_index.get(path)
+        found = self.ai_cache.get(path, entry[1]) if entry else None
+        return found["text"] if found else None
+
+    def needs_explanation(self, path: str) -> bool:
+        return path in self.ai_index and self.current_explanation(path) is None
+
+    def pending_explanations(self) -> list[tuple[str, str]]:
+        return [(p, i.title) for p, (i, _) in self.ai_index.items() if self.needs_explanation(p)]
+
+    async def async_save_explanation(self, path: str, text: str, model: str) -> None:
+        """Von einem MCP-Client gelieferte Erklärung speichern (Geheimnisse werden trotzdem entfernt)."""
+        entry = self.ai_index.get(path)
+        if entry is None:
+            raise HomeAssistantError(f"Unknown automation/script page: {path}")
+        clean_model = " ".join(model.split())[:60] or "MCP"
+        self.ai_cache.set(path, entry[1], Redactor(self._secrets).redact(text), clean_model, dt_util.now().strftime("%Y-%m-%d"))
+        await self.ai_cache.async_save()
+        self.schedule()
+
     def _start_ai_fill(self, inputs: list[Any], secrets: set[str]) -> None:
         now = dt_util.utcnow().timestamp()
+        self._secrets = secrets
+        self.ai_index = {i.path: (i, content_hash(i, self.language, self.ai)) for i in inputs}
         self.ai_cache.prune({i.path for i in inputs})
         missing = []
         for item in inputs:
@@ -139,6 +166,8 @@ class WikiManager:
                 continue
             missing.append((item, digest))
         self.ai_pending = len(missing)
+        if self.ai.pull:
+            return  # MCP: der Client des Nutzers holt sich die Seiten selbst
         if missing and (self._ai_task is None or self._ai_task.done()):
             self._ai_task = self.hass.async_create_background_task(self._ai_fill(missing, secrets), f"{DOMAIN}_ai_fill")
 
@@ -153,7 +182,10 @@ class WikiManager:
             async with semaphore:
                 try:
                     prompt = build_prompt(item, self.language, redactor)
-                    text = await async_complete(session, self.ai, self.language, prompt)
+                    if self.ai.provider == PROVIDER_AI_TASK:
+                        text = await async_complete_ai_task(self.hass, self.ai, self.language, prompt)
+                    else:
+                        text = await async_complete(session, self.ai, self.language, prompt)
                 except AiError as err:
                     _LOGGER.warning("KI-Erklärung für %s fehlgeschlagen (%s), der lokale Text bleibt", item.path, err)
                     self.ai_cache.set_failed(item.path, digest, dt_util.utcnow().timestamp() + 3600)
@@ -202,6 +234,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     if manager.show_panel:
         await _async_register_panel(hass, manager.language)
+    if manager.ai.enabled and manager.ai.provider == PROVIDER_MCP:
+        entry.async_on_unload(llm.async_register_api(hass, WikiLLMApi(hass=hass, id=API_ID, name="Auto Wiki")))
 
     if hass.state is CoreState.running:
         manager.schedule()

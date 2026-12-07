@@ -219,3 +219,54 @@ async def test_config_flow_ai_step(hass: HomeAssistant):
         )
     assert ok["type"] is FlowResultType.CREATE_ENTRY
     assert ok["data"]["ai_enabled"] is True and ok["data"]["ai_api_key"] == "sk-x" and ok["data"]["ai_max_per_run"] == 10
+
+
+# ---------------------------------------------------------------- MCP + AI Task
+async def _call(hass: HomeAssistant, tool: str, args: dict):
+    from homeassistant.helpers import llm
+
+    api = await llm.async_get_api(hass, "ha_auto_wiki", llm.LLMContext(
+        platform="test", context=None, language="de", assistant=None, device_id=None))
+    # Werkzeug direkt aufrufen (async_call_tool braucht „conversation“ samt hassil, das hier fehlt)
+    found = next(t for t in api.tools if t.name == tool)
+    return await found.async_call(hass, llm.ToolInput(tool_name=tool, tool_args=found.parameters(args)), api.llm_context)
+
+
+async def test_mcp_tools_roundtrip(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
+    from homeassistant.helpers import llm
+
+    await _setup(hass, tmp_path, ai_enabled=True, ai_provider="mcp")
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    assert aioclient_mock.call_count == 0
+    ids = [a.id for a in llm.async_get_apis(hass)]
+    assert "ha_auto_wiki" in ids
+
+    pending = await _call(hass, "wiki_pending_explanations", {})
+    paths = [p["path"] for p in pending["pending"]]
+    assert "automations/flur.md" in paths
+
+    found = await _call(hass, "wiki_search", {"query": "flurlicht"})
+    assert any(r["path"] == "automations/flur.md" for r in found["results"])
+
+    page = await _call(hass, "wiki_get_page", {"path": "automations/hook.md"})
+    assert "geheimer-hook-4711" not in page["text"] and page["needs_explanation"] is True
+
+    await _call(hass, "wiki_save_explanation", {
+        "path": "automations/hook.md", "text": "**Idee:** Öffnet nichts. Code geheimer-hook-4711 steht hier.", "model": "Claude"})
+    await _settle(hass)
+    text = (tmp_path / "wiki" / "automations" / "hook.md").read_text(encoding="utf-8")
+    assert "## KI-Erklärung" in text and "KI-generiert (Claude," in text
+    assert "geheimer-hook-4711" not in text
+    pending = await _call(hass, "wiki_pending_explanations", {})
+    assert "automations/hook.md" not in [p["path"] for p in pending["pending"]]
+
+
+async def test_ai_task_provider(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
+    with patch("custom_components.ha_auto_wiki.async_complete_ai_task", return_value="**Idee:** Von der HA-KI.") as mocked:
+        await _setup(hass, tmp_path, ai_enabled=True, ai_provider="ai_task")
+        await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+        await _settle(hass)
+    assert mocked.called and aioclient_mock.call_count == 0
+    text = (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
+    assert "Von der HA-KI." in text and "KI-generiert" in text

@@ -16,17 +16,19 @@
       },
       "ai": {
         "title": "AI explanations",
-        "description": "In addition to the local text, an AI can write a short explanation per automation/script. Name, configuration and the local text are sent to the provider; passwords, webhook ids and values from secrets.yaml are removed first. With a local model (e.g. Ollama, OpenAI-compatible) nothing leaves your network. Results are cached and only regenerated when something changes. They are marked as AI-generated in the wiki.",
+        "description": "In addition to the local text, an AI can write a short explanation per automation/script. Name, configuration and the local text are sent to the provider; passwords, webhook ids and values from secrets.yaml are removed first. With a local model (e.g. Ollama, OpenAI-compatible) nothing leaves your network. Results are cached and only regenerated when something changes. They are marked as AI-generated in the wiki. Provider MCP: nothing is sent from here. In the “Model Context Protocol Server” integration, additionally select the API “Auto Wiki”; your AI assistant can then read pages and save explanations.",
         "data": {
           "ai_provider": "Provider",
           "ai_api_key": "API key",
           "ai_model": "Model (empty = default)",
           "ai_base_url": "Server URL (empty = default)",
-          "ai_max_per_run": "Max. new explanations per run"
+          "ai_max_per_run": "Max. new explanations per run",
+          "ai_task_entity": "AI Task entity (empty = default)"
         },
         "data_description": {
           "ai_api_key": "Only required for Anthropic. Leave empty for local models.",
-          "ai_base_url": "Anthropic: leave empty. Local model e.g. http://localhost:11434/v1"
+          "ai_base_url": "Anthropic: leave empty. Local model e.g. http://localhost:11434/v1",
+          "ai_task_entity": "Only for the Home Assistant AI provider."
         }
       }
     },
@@ -53,17 +55,19 @@
       },
       "ai": {
         "title": "AI explanations",
-        "description": "In addition to the local text, an AI can write a short explanation per automation/script. Name, configuration and the local text are sent to the provider; passwords, webhook ids and values from secrets.yaml are removed first. With a local model (e.g. Ollama, OpenAI-compatible) nothing leaves your network. Results are cached and only regenerated when something changes. They are marked as AI-generated in the wiki.",
+        "description": "In addition to the local text, an AI can write a short explanation per automation/script. Name, configuration and the local text are sent to the provider; passwords, webhook ids and values from secrets.yaml are removed first. With a local model (e.g. Ollama, OpenAI-compatible) nothing leaves your network. Results are cached and only regenerated when something changes. They are marked as AI-generated in the wiki. Provider MCP: nothing is sent from here. In the “Model Context Protocol Server” integration, additionally select the API “Auto Wiki”; your AI assistant can then read pages and save explanations.",
         "data": {
           "ai_provider": "Provider",
           "ai_api_key": "API key",
           "ai_model": "Model (empty = default)",
           "ai_base_url": "Server URL (empty = default)",
-          "ai_max_per_run": "Max. new explanations per run"
+          "ai_max_per_run": "Max. new explanations per run",
+          "ai_task_entity": "AI Task entity (empty = default)"
         },
         "data_description": {
           "ai_api_key": "Only required for Anthropic. Leave empty for local models.",
-          "ai_base_url": "Anthropic: leave empty. Local model e.g. http://localhost:11434/v1"
+          "ai_base_url": "Anthropic: leave empty. Local model e.g. http://localhost:11434/v1",
+          "ai_task_entity": "Only for the Home Assistant AI provider."
         }
       }
     },
@@ -83,7 +87,9 @@
     "ai_provider": {
       "options": {
         "anthropic": "Anthropic (Claude, own API key)",
-        "openai_compatible": "Local/OpenAI-compatible model (e.g. Ollama)"
+        "openai_compatible": "Local/OpenAI-compatible model (e.g. Ollama)",
+        "mcp": "MCP: your AI assistant writes the explanations (no API key needed)",
+        "ai_task": "Home Assistant AI (AI Task)"
       }
     }
   },

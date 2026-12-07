@@ -30,9 +30,11 @@ _LOGGER = logging.getLogger(__name__)
 
 PROVIDER_ANTHROPIC = "anthropic"
 PROVIDER_OPENAI = "openai_compatible"
-PROVIDERS = (PROVIDER_ANTHROPIC, PROVIDER_OPENAI)
-DEFAULT_MODEL = {PROVIDER_ANTHROPIC: "claude-haiku-5-5", PROVIDER_OPENAI: "llama3.1"}
-DEFAULT_BASE_URL = {PROVIDER_ANTHROPIC: "https://api.anthropic.com", PROVIDER_OPENAI: "http://localhost:11434/v1"}
+PROVIDER_MCP = "mcp"  # Pull: der MCP-Client des Nutzers holt Seiten und speichert Erklärungen
+PROVIDER_AI_TASK = "ai_task"  # eine in Home Assistant eingerichtete KI
+PROVIDERS = (PROVIDER_MCP, PROVIDER_AI_TASK, PROVIDER_ANTHROPIC, PROVIDER_OPENAI)
+DEFAULT_MODEL = {PROVIDER_ANTHROPIC: "claude-haiku-5-5", PROVIDER_OPENAI: "llama3.1", PROVIDER_MCP: "MCP", PROVIDER_AI_TASK: "AI Task"}
+DEFAULT_BASE_URL = {PROVIDER_ANTHROPIC: "https://api.anthropic.com", PROVIDER_OPENAI: "http://localhost:11434/v1", PROVIDER_MCP: "", PROVIDER_AI_TASK: ""}
 ANTHROPIC_VERSION = "2023-06-01"
 PROMPT_VERSION = 1
 MAX_YAML_CHARS = 6000
@@ -70,6 +72,7 @@ class AiSettings:
     model: str = ""
     base_url: str = ""
     max_per_run: int = DEFAULT_MAX_PER_RUN
+    ai_task_entity: str = ""
 
     @classmethod
     def from_options(cls, opts: dict[str, Any]) -> AiSettings:
@@ -83,6 +86,7 @@ class AiSettings:
             model=str(opts.get("ai_model") or "").strip() or DEFAULT_MODEL[provider],
             base_url=str(opts.get("ai_base_url") or "").strip().rstrip("/") or DEFAULT_BASE_URL[provider],
             max_per_run=int(opts.get("ai_max_per_run") or DEFAULT_MAX_PER_RUN),
+            ai_task_entity=str(opts.get("ai_task_entity") or "").strip(),
         )
 
     @property
@@ -92,7 +96,14 @@ class AiSettings:
             return False
         if self.provider == PROVIDER_ANTHROPIC:
             return bool(self.api_key)
-        return bool(self.base_url)
+        if self.provider == PROVIDER_OPENAI:
+            return bool(self.base_url)
+        return True
+
+    @property
+    def pull(self) -> bool:
+        """MCP: nichts wird gesendet, der Client holt sich die Seiten selbst."""
+        return self.provider == PROVIDER_MCP
 
 
 @dataclass
@@ -207,3 +218,20 @@ class AiCache:
 
     async def async_save(self) -> None:
         await self._store.async_save({"entries": self.entries})
+
+
+async def async_complete_ai_task(hass: HomeAssistant, settings: AiSettings, language: str, prompt: str) -> str:
+    """Über eine in Home Assistant eingerichtete KI (AI Task), ohne eigenen Schlüssel im Wiki."""
+    from homeassistant.components import ai_task  # noqa: PLC0415
+
+    instructions = f"{SYSTEM_PROMPT.get(language, SYSTEM_PROMPT['en'])}\n\n{prompt}"
+    try:
+        result = await ai_task.async_generate_data(
+            hass, task_name="Auto Wiki", entity_id=settings.ai_task_entity or None, instructions=instructions
+        )
+    except Exception as err:  # noqa: BLE001
+        raise AiError(type(err).__name__) from err
+    text = str(result.data or "").strip()
+    if not text:
+        raise AiError("empty response")
+    return text
