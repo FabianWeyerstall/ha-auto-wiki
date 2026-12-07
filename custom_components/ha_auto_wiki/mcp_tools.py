@@ -15,6 +15,7 @@ from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import llm
 from homeassistant.util.json import JsonObjectType
 
+from .access import admin_only
 from .ai import OVERVIEW_PROMPT, SYSTEM_PROMPT
 from .const import DOMAIN
 
@@ -229,4 +230,4 @@ def async_register_services(hass: Any) -> None:
     for name, tool_cls in SERVICE_TOOLS.items():
         tool, handler = make(tool_cls)
         response = SupportsResponse.ONLY if name in ("search", "get_page", "pending_explanations") else SupportsResponse.OPTIONAL
-        hass.services.async_register(DOMAIN, name, handler, schema=tool.parameters, supports_response=response)
+        hass.services.async_register(DOMAIN, name, admin_only(hass, handler), schema=tool.parameters, supports_response=response)

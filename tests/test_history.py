@@ -111,3 +111,101 @@ async def test_setup_assistant_writes_vision_and_contact(hass, tmp_path):
         await manager.async_setup_assistant(audience="xyz")
     await manager.async_setup_assistant(audience="me", skip=True)
     assert manager.hist["setup"] == "skipped"
+
+
+# ---------------------------------------------------------------- Review-Korrekturen 0.6.1
+PH = ("_Hier Notizen_",)
+VPH = ("_Hier Vision_",)
+
+
+def _page(notes: str = "", vision: str = "") -> str:
+    return f"# T\n\n## Idee und Vision\n\n{vision or VPH[0]}\n\n## Inhalt\n\nx\n\n## Notizen\n\n{notes or PH[0]}\n"
+
+
+def test_orphans_never_overwritten_and_notes_come_back(tmp_path):
+    from custom_components.ha_auto_wiki.storage import write_pages
+
+    base = str(tmp_path)
+    write_pages(base, {"a.md": _page("Notiz eins")}, PH, VPH)
+    write_pages(base, {}, PH, VPH)  # verschwindet zum ersten Mal
+    first = (tmp_path / "_verwaist" / "a.md")
+    assert "Notiz eins" in first.read_text(encoding="utf-8")
+    write_pages(base, {"a.md": _page()}, PH, VPH)  # kommt zurück -> Notiz wieder da, Kopie weg
+    assert "Notiz eins" in (tmp_path / "a.md").read_text(encoding="utf-8") and not first.exists()
+
+
+def test_second_orphaning_keeps_older_copy(tmp_path):
+    from custom_components.ha_auto_wiki.const import GENERATED_MARKER
+    from custom_components.ha_auto_wiki.storage import write_pages
+
+    base = str(tmp_path)
+    (tmp_path / "_verwaist").mkdir()
+    (tmp_path / "_verwaist" / "a.md").write_text(f"{GENERATED_MARKER}\n{_page('Alt')}", encoding="utf-8")
+    (tmp_path / "a.md").write_text(f"{GENERATED_MARKER}\n{_page('Neu')}", encoding="utf-8")
+    write_pages(base, {"b.md": _page()}, PH, VPH)
+    assert "Alt" in (tmp_path / "_verwaist" / "a.md").read_text(encoding="utf-8")
+    assert "Neu" in (tmp_path / "_verwaist" / "a.2.md").read_text(encoding="utf-8")
+
+
+def test_vision_comes_back_from_orphan(tmp_path):
+    from custom_components.ha_auto_wiki.storage import write_pages
+
+    base = str(tmp_path)
+    write_pages(base, {"overview/big-picture.md": _page(vision="Meine Idee")}, PH, VPH)
+    write_pages(base, {}, PH, VPH)
+    write_pages(base, {"overview/big-picture.md": _page()}, PH, VPH)
+    assert "Meine Idee" in (tmp_path / "overview" / "big-picture.md").read_text(encoding="utf-8")
+
+
+def test_short_secrets_do_not_wreck_text_but_context_still_redacts():
+    from custom_components.ha_auto_wiki.redaction import Redactor
+
+    r = Redactor({"home", "1883", "Sup3rGeheim!"})
+    assert r.redact("Das Haus ist home, Port 1883.") == "Das Haus ist home, Port 1883."
+    assert "home" not in r.redact("password: home") and "1883" not in r.redact("mqtt_password: 1883")
+    assert "Sup3rGeheim" not in r.redact("Sup3rGeheim! steht hier")
+    assert "home" not in r.redact("mqtt://user:home@broker/x")
+
+
+def test_secrets_in_subfolders_are_read(tmp_path):
+    from custom_components.ha_auto_wiki.storage import load_secret_values
+
+    (tmp_path / "secrets.yaml").write_text("a: oberste-geheimnis\n")
+    (tmp_path / "packages").mkdir()
+    (tmp_path / "packages" / "secrets.yaml").write_text("b: unterordner-geheimnis\nnested:\n  c: tief-vergraben-1\n")
+    (tmp_path / "custom_components").mkdir()
+    (tmp_path / "custom_components" / "secrets.yaml").write_text("x: sollte-uebersprungen-werden\n")
+    values = load_secret_values(str(tmp_path))
+    assert {"oberste-geheimnis", "unterordner-geheimnis", "tief-vergraben-1"} <= values
+    assert "sollte-uebersprungen-werden" not in values
+
+
+def test_version_change_is_a_rebaseline_not_a_change():
+    snap = snapshot()
+    hist: dict = {}
+    _render_and_redact(snap, set(), None, None, hist)
+    hist["hashes"] = {k: [v[0], v[1], "anderer-hash"] for k, v in hist["new_hashes"].items()}
+    hist["rebaseline"] = True
+    _render_and_redact(snap, set(), None, None, hist)
+    assert hist["log"] == []
+    hist["hashes"] = {k: [v[0], v[1], "anderer-hash"] for k, v in hist["new_hashes"].items()}
+    hist["rebaseline"] = False
+    _render_and_redact(snap, set(), None, None, hist)
+    assert hist["log"]
+
+
+async def test_services_require_admin(hass, hass_admin_user, hass_read_only_user, tmp_path):
+    import pytest
+    from homeassistant.core import Context
+    from homeassistant.exceptions import Unauthorized
+
+    from custom_components.ha_auto_wiki.const import DOMAIN
+
+    from .test_notes import _rebuilt
+
+    await _rebuilt(hass, tmp_path)
+    for name, data in (("search", {"query": "licht"}), ("export", {}), ("rebuild_now", {})):
+        with pytest.raises(Unauthorized):
+            await hass.services.async_call(DOMAIN, name, data, blocking=True, context=Context(user_id=hass_read_only_user.id), return_response=name == "search")
+    await hass.services.async_call(DOMAIN, "export", {}, blocking=True, context=Context(user_id=hass_admin_user.id))
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)  # ohne Benutzer (Automation) erlaubt
