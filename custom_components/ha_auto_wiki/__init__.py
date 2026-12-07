@@ -28,6 +28,7 @@ from .ai import PROVIDER_AI_TASK, PROVIDER_MCP, AiCache, AiError, AiSettings, as
 from .collector import async_collect
 from .mcp_tools import API_ID, WikiLLMApi, async_register_services
 from .const import (
+    VERSION,
     CONF_LANGUAGE,
     CONF_OUTPUT_DIR,
     CONF_PANEL,
@@ -49,7 +50,6 @@ from .storage import NoteError, Redactor, load_secret_values, save_note_file, wr
 _LOGGER = logging.getLogger(__name__)
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
-VERSION = "0.1.0"
 
 
 def default_language(hass: HomeAssistant) -> str:
@@ -344,6 +344,7 @@ def ws_get_data(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
         msg["id"],
         {
             "pages": [asdict(p) for p in manager.pages],
+            "version": VERSION,
             "graph": manager.graph,
             "placeholders": {
                 "notes": [TEXTS[lang]["notes_placeholder"] for lang in TEXTS],
