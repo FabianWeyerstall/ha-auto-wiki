@@ -149,6 +149,24 @@
           "description": "Name in der Kennzeichnung (optional)."
         }
       }
+    },
+    "save_note": {
+      "name": "Notiz ergänzen",
+      "description": "Hängt eine Notiz an den Abschnitt „Notizen“ einer Wiki-Seite an, gekennzeichnet als Notiz von Claude. Vorhandene Notizen bleiben.",
+      "fields": {
+        "path": {
+          "name": "Pfad",
+          "description": "Seitenpfad."
+        },
+        "text": {
+          "name": "Text",
+          "description": "Die Notiz (Markdown)."
+        },
+        "section": {
+          "name": "Abschnitt",
+          "description": "notes oder vision („Idee und Vision“ auf „Das große Ganze“)."
+        }
+      }
     }
   }
 }

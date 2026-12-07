@@ -44,7 +44,7 @@ from .const import (
 )
 from .i18n import TEXTS, Translator
 from .renderer_markdown import MarkdownRenderer, Page
-from .storage import Redactor, load_secret_values, write_pages
+from .storage import NoteError, Redactor, load_secret_values, save_note_file, write_pages
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -158,6 +158,25 @@ class WikiManager:
         await self.ai_cache.async_save()
         self.schedule()
 
+    async def async_save_note(self, path: str, text: str, *, section: str = "notes", mode: str = "replace", source: str = "user") -> str:
+        """Notiz (oder „Idee und Vision“) einer Wiki-Seite speichern. Nur Seiten, die das Wiki selbst kennt."""
+        page = next((p for p in self.pages if p.path == path), None)
+        if page is None:
+            raise HomeAssistantError(f"Unknown wiki page: {path}")
+        key = "notes_placeholder" if section == "notes" else "ov_vision_placeholder"
+        placeholder = TEXTS[self.language][key]
+        label = Translator(self.language)("note_from_claude", ts=dt_util.now().strftime("%Y-%m-%d")) if source == "claude" else ""
+        async with self._lock:
+            secrets = await self.hass.async_add_executor_job(load_secret_values, self.hass.config.config_dir)
+            try:
+                new_text = await self.hass.async_add_executor_job(
+                    save_note_file, str(self.output_dir), path, section, text, mode, label, placeholder, secrets
+                )
+            except NoteError as err:
+                raise HomeAssistantError(str(err)) from err
+        page.text = new_text
+        return new_text
+
     def _start_ai_fill(self, inputs: list[Any], secrets: set[str]) -> None:
         now = dt_util.utcnow().timestamp()
         self._secrets = secrets
@@ -222,6 +241,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(DOMAIN, SERVICE_REBUILD_NOW, _rebuild_now, schema=vol.Schema({}))
     async_register_services(hass)
     websocket_api.async_register_command(hass, ws_get_data)
+    websocket_api.async_register_command(hass, ws_save_note)
     return True
 
 
@@ -287,6 +307,28 @@ async def _async_register_panel(hass: HomeAssistant, language: str) -> None:
     )
 
 
+@websocket_api.websocket_command({
+    vol.Required("type"): "ha_auto_wiki/save_note",
+    vol.Required("path"): str,
+    vol.Required("text"): vol.All(str, vol.Length(max=20000)),
+    vol.Optional("section", default="notes"): vol.In(["notes", "vision"]),
+})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_save_note(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
+    """Notiz aus dem Panel speichern (ersetzt den Abschnitt)."""
+    managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]
+    if not managers:
+        connection.send_error(msg["id"], "not_loaded", "Auto Wiki is not set up")
+        return
+    try:
+        text = await managers[0].async_save_note(msg["path"], msg["text"], section=msg["section"], mode="replace", source="user")
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], "save_failed", str(err))
+        return
+    connection.send_result(msg["id"], {"text": text})
+
+
 @websocket_api.websocket_command({vol.Required("type"): WS_TYPE_DATA})
 @websocket_api.require_admin
 @callback
@@ -303,6 +345,10 @@ def ws_get_data(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
         {
             "pages": [asdict(p) for p in manager.pages],
             "graph": manager.graph,
+            "placeholders": {
+                "notes": [TEXTS[lang]["notes_placeholder"] for lang in TEXTS],
+                "vision": [TEXTS[lang]["ov_vision_placeholder"] for lang in TEXTS],
+            },
             "generated_at": manager.generated_at,
             "language": manager.language,
             "error": manager.last_error,

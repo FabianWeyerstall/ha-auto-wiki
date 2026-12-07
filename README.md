@@ -38,6 +38,8 @@ Tipp: Gib allen Teilen eines großen Eigenbaus (Dashboard-Entitäten, Automation
 
 ### Deine Notizen bleiben erhalten
 
+Im Panel gibt es auf jeder Seite den Knopf **„Notizen bearbeiten“** (auf „Das große Ganze“ zusätzlich **„Idee und Vision bearbeiten“**): Textfeld, Markdown, Speichern oder Abbrechen. Der Text landet in der Markdown-Datei, wird vorher von Geheimnissen (secrets.yaml, Passwörter, Tokens) bereinigt und kann nur für Seiten gespeichert werden, die das Wiki selbst erzeugt hat. Dein Assistent kann mit dem Dienst `ha_auto_wiki.save_note` (bzw. dem Werkzeug `wiki_save_note`) Notizen **anhängen**; sie sind als „✍️ Notiz von Claude (Datum)“ gekennzeichnet, überschreiben nie deine Notizen und sind keine KI-Erklärung.
+
 Jede Seite endet mit `## Notizen`. Alles, was du dort hineinschreibst, bleibt beim Neu-Generieren erhalten (auch wenn du die Sprache wechselst). Verschwindet eine Automation, wird ihre Seite gelöscht, außer sie enthält Notizen: dann wandert sie nach `wiki/_verwaist/`. Dateien, die nicht von Auto Wiki stammen, werden nie angefasst.
 
 ### Datenschutz

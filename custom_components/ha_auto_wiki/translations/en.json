@@ -149,6 +149,24 @@
           "description": "Name shown in the label (optional)."
         }
       }
+    },
+    "save_note": {
+      "name": "Add note",
+      "description": "Appends a note to the Notes section of a wiki page, marked as a note from Claude. Existing notes stay.",
+      "fields": {
+        "path": {
+          "name": "Path",
+          "description": "Page path."
+        },
+        "text": {
+          "name": "Text",
+          "description": "The note (Markdown)."
+        },
+        "section": {
+          "name": "Section",
+          "description": "notes or vision (the owner's Idea and vision on the big-picture page)."
+        }
+      }
     }
   }
 }

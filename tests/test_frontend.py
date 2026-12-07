@@ -66,3 +66,19 @@ def test_tabs_and_graph_texts_in_both_languages():
       const need=["tab_overview","tab_map","tab_diagram","seg_topics","seg_day","open_page","connected","no_graph","hint",...m.NODE_KINDS.map(k=>"k_"+k)];
       console.log(JSON.stringify(["de","en"].map(l=>need.filter(k=>!m.UI[l][k]))))''')
     assert json.loads(out) == [[], []]
+
+
+def test_editor_sections_and_placeholders():
+    out = _node(r'''
+      const t="# A\n\n## Idee und Vision\n\n_Platzhalter_\n\n## Text\n\nx\n\n## Notizen\n\nmeine Notiz\nzweite Zeile\n";
+      console.log(JSON.stringify([m.sectionBody(t,"vision"), m.sectionBody(t,"notes"),
+        m.editableText(t,"vision",{vision:["_Platzhalter_"]}), m.editableText("# A\n","notes",{}),
+        m.sectionBody("## Notes\n\nnote","notes")]))''')
+    assert json.loads(out) == ["_Platzhalter_", "meine Notiz\nzweite Zeile", "", None, "note"]
+
+
+def test_editor_texts_in_both_languages():
+    out = _node(r'''
+      const need=["edit_notes","edit_vision","save","saving","cancel","save_failed","editor_hint","heading_notes","heading_vision"];
+      console.log(JSON.stringify(["de","en"].map(l=>need.filter(k=>!m.UI[l][k]))))''')
+    assert json.loads(out) == [[], []]
