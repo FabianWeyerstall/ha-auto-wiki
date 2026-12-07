@@ -55,6 +55,8 @@ const UI = {
     hint: "Ziehen verschiebt, Mausrad zoomt, Klick auf einen Knoten zeigt seine Verbindungen.",
     all_pages: "Alle Seiten",
     edit_notes: "Notizen bearbeiten",
+    view_btn: "Ansicht anpassen", view_hint: "Abschnitte ein- oder ausblenden. Gilt für alle Seiten und bleibt gespeichert.", view_reset: "Alles zeigen",
+    grp_expand: "Aufklappen", sec_head: "Kopf",
     unl_title: "Ohne Label: direkt in Home Assistant labeln",
     unl_intro: "Diese Automationen und Skripte haben kein Label. Das Label wird in Home Assistant selbst gespeichert, dort stimmt es dann auch.",
     unl_apply: "Setzen",
@@ -126,6 +128,8 @@ const UI = {
     hint: "Drag to move, mouse wheel to zoom, click a node to see its connections.",
     all_pages: "All pages",
     edit_notes: "Edit notes",
+    view_btn: "Customize view", view_hint: "Show or hide sections. Applies to all pages and is remembered.", view_reset: "Show all",
+    grp_expand: "Expand", sec_head: "Header",
     unl_title: "Without a label: label directly in Home Assistant",
     unl_intro: "These automations and scripts have no label. The label is stored in Home Assistant itself, so it is right there too.",
     unl_apply: "Set",
@@ -189,6 +193,19 @@ function inline(text) {
 }
 
 // Kleiner Markdown-Renderer für genau das, was der Generator erzeugt (inkl. „> [!NOTE]“-Hinweisboxen).
+// Liste, die nur aus Verweisen besteht („- [Titel](Ziel)“, optional „ – Text“): als Chips oder Kacheln statt Fließtext.
+const LINK_ITEM = /^- (?:[●◐○] )?(\[[^\]]+\]\([^)]+\))(?: [–—] (.+))?$/;
+
+const PREFS_KEY = "ha_auto_wiki_prefs";
+function loadPrefs() {
+  try {
+    const p = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
+    return { hidden: Array.isArray(p.hidden) ? p.hidden : [], groups: p.groups && typeof p.groups === "object" ? p.groups : {}, last: typeof p.last === "string" ? p.last : "" };
+  } catch (e) {
+    return { hidden: [], groups: {}, last: "" };
+  }
+}
+
 function renderMarkdown(md) {
   const lines = md.split("\n");
   const out = [];
@@ -255,6 +272,23 @@ function renderMarkdown(md) {
       out.push(`<h${level}>${inline(esc(heading[2]))}</h${level}>`);
       i++;
       continue;
+    }
+    if (LINK_ITEM.test(raw)) {
+      const group = [];
+      let j = i;
+      while (j < lines.length && LINK_ITEM.test(lines[j])) group.push(lines[j++].match(LINK_ITEM));
+      const tooLong = group.some((m) => (m[2] || "").length > 220);
+      if (group.length >= 2 && !tooLong) {
+        closeLists(-1);
+        const withText = group.some((m) => m[2]);
+        out.push(
+          withText
+            ? `<div class="ltiles">${group.map((m) => `<div class="ltile">${inline(esc(m[1]))}${m[2] ? `<span>${inline(esc(m[2]))}</span>` : ""}</div>`).join("")}</div>`
+            : `<div class="lchips">${group.map((m) => `<span class="lchip">${inline(esc(m[1]))}</span>`).join("")}</div>`
+        );
+        i = j;
+        continue;
+      }
     }
     const item = raw.match(/^(\s*)- (.*)$/);
     if (item) {
@@ -348,18 +382,44 @@ function isTopicNav(path) {
   return !!path && path !== "overview/topics.md" && path !== "overview/day.md";
 }
 
+// Jeder Abschnitt (Überschrift, Kurzfassung, eingeklappter Teil) wird zu <section class="sec"> mit Kennung,
+// damit man ihn ausblenden kann. Alles vor dem ersten Abschnitt (Titel, Chips) bleibt immer sichtbar.
+function wrapSections(html, hidden) {
+  const hide = new Set(hidden || []);
+  const parts = html.split(/(?=<h2>|<div class="sumcard">|<details class="fold">)/);
+  const strip = (x) => x.replace(/<[^>]+>/g, "").trim();
+  let out = parts[0].startsWith("<h2>") || parts[0].startsWith('<div class="sumcard">') || parts[0].startsWith('<details class="fold">') ? "" : parts[0];
+  const rest = out === "" ? parts : parts.slice(1);
+  const merged = [];
+  for (const part of rest) {
+    // Ablauf-Kacheln gehören zur Kurzfassung davor
+    if (!part) continue;
+    merged.push(part);
+  }
+  for (const part of merged) {
+    let title = "";
+    let id = "";
+    const h = part.match(/^<h2>([\s\S]*?)<\/h2>/);
+    const f = part.match(/^<details class="fold"><summary>([\s\S]*?)<\/summary>/);
+    if (h) title = strip(h[1]);
+    else if (f) title = strip(f[1]);
+    else if (part.startsWith('<div class="sumcard">')) title = strip((part.match(/<b>([\s\S]*?)<\/b>/) || [, ""])[1]);
+    id = slug(title);
+    out += `<section class="sec" data-sec="${esc(id)}" data-title="${esc(title)}"${hide.has(id) ? " hidden" : ""}>${part}</section>`;
+  }
+  return out;
+}
+
 function sectionToc(html) {
   const out = [];
-  const re = /<h2>([\s\S]*?)<\/h2>/g;
+  const re = /<section class="sec" data-sec="([^"]*)" data-title="([^"]*)"( hidden(?:="")?)?>/g;
   let m;
-  while ((m = re.exec(html))) out.push({ id: slug(m[1].replace(/<[^>]+>/g, "")), title: m[1].replace(/<[^>]+>/g, "") });
-  const fold = /<details class="fold"><summary>([\s\S]*?)<\/summary>/g;
-  while ((m = fold.exec(html))) out.push({ id: slug(m[1].replace(/<[^>]+>/g, "")), title: m[1].replace(/<[^>]+>/g, "") });
+  while ((m = re.exec(html))) out.push({ id: m[1], title: m[2].replace(/&amp;/g, "&").replace(/&quot;/g, '"'), hidden: !!m[3] });
   return out;
 }
 
 // Seitenkopf-Chips, Kurzfassung als Karte, Ablauf-Kacheln, Technik eingeklappt.
-function decoratePage(html, page, t) {
+function decoratePage(html, page, t, hidden = []) {
   const meta = (page && page.meta) || {};
   let out = html;
   const chips = [];
@@ -382,7 +442,7 @@ function decoratePage(html, page, t) {
     out = out.replace(/<p>(?:Status|State)\b[^<]*<\/p>/, "").replace(/<p><strong>(?:Labels?)\b[\s\S]*?<\/p>/, "");
     out = out.replace(/<\/h1>/, `</h1><div class="chiprow">${chips.join("")}</div>`);
   }
-  return out;
+  return wrapSections(out, hidden);
 }
 
 // Nachbarn eines Themas für den kleinen lokalen Graphen.
@@ -644,10 +704,37 @@ const STYLE = `
   .tocsel { margin:0 0 8px; } .tocsel select { width:100%; height:40px; border-radius:8px; border:1px solid var(--divider-color); background:var(--card-background-color); color:var(--primary-text-color); padding:0 8px; font:inherit; }
   .tree { list-style:none; margin:0; padding:0; font-size:14px; }
   .tree li { margin:0; }
+  .tree .grp { margin:2px 0 6px; list-style:none; }
+  .tree .gbody { list-style:none; margin:0; padding:0; }
+  .tree .gbody[hidden] { display:none; }
+  .tree .ghead { display:flex; align-items:center; gap:10px; width:100%; min-height:40px; padding:6px 10px; border:none; border-radius:10px; background:transparent; color:var(--primary-text-color); font:inherit; font-size:14px; cursor:pointer; text-align:left; }
+  .tree .ghead b { flex:1; font-weight:600; letter-spacing:.2px; }
+  .tree .ghead ha-icon { --mdc-icon-size:20px; color:var(--secondary-text-color); }
+  .tree .ghead:hover { background:var(--secondary-background-color); }
+  .tree .grp.cur > .ghead { color:var(--primary-color); box-shadow:inset 3px 0 0 var(--primary-color); background:color-mix(in srgb, var(--primary-color) 8%, transparent); }
+  .tree .grp.cur > .ghead ha-icon { color:var(--primary-color); }
+  .tree .row.active { font-weight:600; box-shadow:inset 3px 0 0 var(--primary-color); }
+  .viewbar { margin:0 0 8px; padding:10px 14px; border-radius:12px; background:var(--card-background-color); border:1px solid var(--divider-color); }
+  .viewbar p { margin:0 0 8px; font-size:13px; color:var(--secondary-text-color); }
+  .vchip { border:1px solid var(--divider-color); border-radius:16px; padding:4px 12px; background:var(--card-background-color); color:var(--primary-text-color); font:inherit; font-size:13px; cursor:pointer; }
+  .vchip[aria-pressed="true"] { background:color-mix(in srgb, var(--primary-color) 16%, transparent); border-color:var(--primary-color); color:var(--primary-color); }
+  .vchip.reset { border-style:dashed; }
+  .btn[aria-pressed="true"] { background:color-mix(in srgb, var(--primary-color) 14%, transparent); }
+  section.sec[hidden] { display:none; }
+  .lchips { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 12px; }
+  .lchip { display:inline-flex; align-items:center; border:1px solid var(--divider-color); border-radius:16px; padding:4px 12px; background:var(--secondary-background-color); }
+  .lchip a { text-decoration:none; }
+  .lchip:hover { border-color:var(--primary-color); }
+  .ltiles { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px, 1fr)); gap:8px; margin:8px 0 12px; }
+  .ltile { display:flex; flex-direction:column; gap:4px; padding:10px 14px; border-radius:12px; background:var(--secondary-background-color); border:1px solid transparent; min-width:0; }
+  .ltile:hover { border-color:var(--primary-color); }
+  .ltile a { font-weight:500; text-decoration:none; }
+  .ltile span { font-size:13px; color:var(--secondary-text-color); }
   .tree .row { display:flex; align-items:center; gap:6px; min-height:36px; padding:4px 10px; border-radius:8px; cursor:pointer; }
   .tree .row:hover { background:var(--secondary-background-color); }
   .tree .row.active { background:color-mix(in srgb, var(--primary-color) 14%, transparent); color:var(--primary-color); font-weight:500; }
   .tree .caret { border:none; background:transparent; padding:0; width:24px; height:24px; display:inline-flex; align-items:center; justify-content:center; cursor:pointer; color:inherit; flex:none; border-radius:50%; }
+  .tree .gbody > li > .row { padding-left:14px; }
   .tree .row ha-icon { --mdc-icon-size:18px; color:var(--secondary-text-color); flex:none; }
   .tree .row .grow { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .tree .row .cnt { font-size:12px; color:var(--secondary-text-color); }
@@ -804,6 +891,7 @@ class HaAutoWikiPanel extends Base {
   constructor() {
     super();
     this.attachShadow({ mode: "open" });
+    this._prefs = loadPrefs();
     this._pages = [];
     this._byPath = new Map();
     this._current = HOME_PAGE;
@@ -877,6 +965,10 @@ class HaAutoWikiPanel extends Base {
     this._byPath = new Map(this._pages.map((p) => [p.path, p]));
     this._graph = this._data.graph || { nodes: [], edges: [] };
     if (!this._byPath.has(this._current)) this._current = this._byPath.has(HOME_PAGE) ? HOME_PAGE : "index.md";
+    if (!location.hash && this._prefs.last && this._byPath.has(this._prefs.last) && !this._restored) {
+      this._current = this._prefs.last; // zuletzt gelesene Seite merken
+    }
+    this._restored = true;
     const fromHash = decodeURIComponent((location.hash || "").replace(/^#page=/, ""));
     if (fromHash && this._byPath.has(fromHash)) this._route(fromHash);
     this._renderChips();
@@ -936,6 +1028,7 @@ class HaAutoWikiPanel extends Base {
             <div class="inner">
               <div class="crumbs" id="crumbs"></div>
               <div class="tocsel" id="tocsel" hidden></div>
+              <div class="viewbar" id="viewbar" hidden></div>
               <div class="banner" id="banner"></div>
               <ha-card class="pagecard"><div class="actions" id="actions"></div><article id="page"></article></ha-card>
               <div class="meta" id="meta"></div>
@@ -991,6 +1084,23 @@ class HaAutoWikiPanel extends Base {
     on("#page", "click", (e) => {
       const a = e.target.closest("a.chip-s[data-anchor]");
       if (a) this._scrollTo("#page", a.dataset.anchor);
+    });
+    on("#viewbar", "click", (e) => {
+      const chip = e.target.closest("button.vchip");
+      if (!chip) return;
+      if (chip.dataset.reset !== undefined) this._prefs.hidden = [];
+      else {
+        const id = chip.dataset.sec;
+        this._prefs.hidden = this._prefs.hidden.includes(id) ? this._prefs.hidden.filter((x) => x !== id) : [...this._prefs.hidden, id];
+      }
+      this._savePrefs();
+      this._renderPage();
+    });
+    on("#actions", "click", (e) => {
+      if (e.target.closest("[data-viewtoggle]")) {
+        this._viewOpen = !this._viewOpen;
+        this._renderPage();
+      }
     });
     on("#toc", "click", (e) => {
       const a = e.target.closest("a[data-anchor]");
@@ -1115,6 +1225,8 @@ class HaAutoWikiPanel extends Base {
     if (!this._byPath.has(path)) return;
     if (this._edit && this._edit.path !== path) this._edit = null;
     this._current = path;
+    this._prefs.last = path;
+    this._savePrefs();
     this._view = "page";
     if (this._tab !== "overview") this._setTab("overview");
     history.replaceState(null, "", `#page=${encodeURIComponent(path)}`);
@@ -1168,6 +1280,7 @@ class HaAutoWikiPanel extends Base {
       if (editableText(page.text, section, ph) === null) continue;
       out.push(`<button class="btn" data-edit="${section}" data-path="${esc(page.path)}">${this._icon("mdi:pencil")}${esc(this.t("edit_" + section))}</button>`);
     }
+    if (page.kind !== "index" || page.path !== "index.md") out.push(`<button class="btn" data-viewtoggle aria-pressed="${!!this._viewOpen}">${this._icon("mdi:tune")}${esc(this.t("view_btn"))}</button>`);
     return out.join("");
   }
 
@@ -1252,29 +1365,58 @@ class HaAutoWikiPanel extends Base {
     );
   }
 
+  _savePrefs() {
+    try {
+      localStorage.setItem(PREFS_KEY, JSON.stringify(this._prefs));
+    } catch (e) {
+      /* privater Modus: Einstellungen bleiben nur für diese Sitzung */
+    }
+  }
+
+  _renderViewbar(page, items) {
+    const bar = this.$("#viewbar");
+    if (!this._viewOpen || !page || items.length === 0) {
+      bar.hidden = true;
+      return;
+    }
+    bar.hidden = false;
+    bar.innerHTML = `<p>${esc(this.t("view_hint"))}</p><div class="lchips">${items
+      .map((i) => `<button class="vchip" data-sec="${esc(i.id)}" aria-pressed="${!this._prefs.hidden.includes(i.id)}">${esc(i.title)}</button>`)
+      .join("")}<button class="vchip reset" data-reset>${esc(this.t("view_reset"))}</button></div>`;
+  }
+
   _renderTree() {
     const list = this.$("#list");
     const tree = buildTree(this._pages, this._graph);
-    const curKids = (tp) => tp.children.some((c) => c.path === this._current) || tp.path === this._current;
-    const row = (it, extra = "") => `<li><div class="row ${it.path === this._current ? "active" : ""}" data-path="${esc(it.path)}">${extra}<span class="grow">${esc(it.title)}</span></div></li>`;
+    const cur = this._current;
+    const curKids = (tp) => tp.children.some((c) => c.path === cur) || tp.path === cur;
+    const row = (it, extra = "") => `<li><div class="row ${it.path === cur ? "active" : ""}" data-path="${esc(it.path)}" ${it.path === cur ? 'aria-current="page"' : ""}>${extra}<span class="grow">${esc(it.title)}</span></div></li>`;
     const iconFor = (kind) => this._icon(ICONS[kind] || "mdi:file-document");
-    let html = `<h4>${esc(this.t("tree_home"))}</h4>` + tree.home.map((it) => row(it, iconFor("overview"))).join("");
-    if (this._byPath.has("index.md")) html += row({ path: "index.md", title: this.t("all_pages") }, iconFor("index"));
+    // Oberpunkt: Icon, fett; der Bereich, in dem man gerade ist, ist farbig markiert, auch wenn er eingeklappt ist.
+    const group = (id, icon, title, body, hasCurrent, openDefault) => {
+      const stored = this._prefs.groups[id];
+      const open = hasCurrent || (stored === undefined ? openDefault : stored);
+      return `<li class="grp ${hasCurrent ? "cur" : ""}"><button class="ghead" data-group="${esc(id)}" aria-expanded="${open}">${this._icon(icon)}<b>${esc(title)}</b>${this._icon(open ? "mdi:chevron-up" : "mdi:chevron-down")}</button><ul class="gbody" ${open ? "" : "hidden"}>${body}</ul></li>`;
+    };
+    let homeBody = tree.home.map((it) => row(it, iconFor("overview"))).join("");
+    if (this._byPath.has("index.md")) homeBody += row({ path: "index.md", title: this.t("all_pages") }, iconFor("index"));
+    let html = group("home", "mdi:home", this.t("tree_home"), homeBody, tree.home.some((h) => h.path === cur) || cur === "index.md", true);
     if (tree.topics.length) {
-      html += `<h4>${esc(this.t("tree_topics"))}</h4>`;
+      let body = "";
       for (const tp of tree.topics) {
         const open = this._open_topics?.has(tp.id) || curKids(tp);
         // Ohne eigene Themenseite führt der Pfad nur zur Landkarte: dann klappt die ganze Zeile nur auf und zu.
         const nav = isTopicNav(tp.path);
-        html += `<li><div class="row ${tp.path === this._current ? "active" : ""}" ${nav ? `data-path="${esc(tp.path)}"` : ""} data-topic="${esc(tp.id)}"><button class="caret" data-toggle="${esc(tp.id)}" aria-label="${esc(tp.title)}" aria-expanded="${open}">${this._icon(open ? "mdi:chevron-down" : "mdi:chevron-right")}</button><span class="grow">${esc(tp.title)}</span><span class="cnt">${tp.count}</span></div>`;
-        if (open && tp.children.length) html += `<ul class="sub">${tp.children.map((c) => row(c)).join("")}</ul>`;
-        html += "</li>";
+        body += `<li><div class="row ${tp.path === cur ? "active" : ""}" ${nav ? `data-path="${esc(tp.path)}"` : ""} data-topic="${esc(tp.id)}"><button class="caret" data-toggle="${esc(tp.id)}" aria-label="${esc(tp.title)}" aria-expanded="${open}">${this._icon(open ? "mdi:chevron-down" : "mdi:chevron-right")}</button><span class="grow">${esc(tp.title)}</span><span class="cnt">${tp.count}</span></div>`;
+        if (open && tp.children.length) body += `<ul class="sub">${tp.children.map((c) => row(c)).join("")}</ul>`;
+        body += "</li>";
       }
+      html += group("topics", ICONS.project, this.t("tree_topics"), body, tree.topics.some(curKids), true);
     }
     for (const g of tree.more) {
-      html += `<h4>${esc(this.t(g.kind))}</h4>` + g.items.map((it) => row(it)).join("");
+      html += group(g.kind, ICONS[g.kind], this.t(g.kind), g.items.map((it) => row(it)).join(""), g.items.some((it) => it.path === cur), false);
     }
-    if (tree.tech.length) html += `<h4>${esc(this.t("tree_tech"))}</h4>` + tree.tech.map((it) => row(it, iconFor("index"))).join("");
+    if (tree.tech.length) html += group("tech", "mdi:wrench", this.t("tree_tech"), tree.tech.map((it) => row(it, iconFor("index"))).join(""), tree.tech.some((it) => it.path === cur), false);
     list.className = "tree";
     list.innerHTML = html;
     const toggle = (id) => {
@@ -1283,6 +1425,15 @@ class HaAutoWikiPanel extends Base {
       else this._open_topics.add(id);
       this._renderTree();
     };
+    list.querySelectorAll(".ghead").forEach((el) =>
+      el.addEventListener("click", () => {
+        const id = el.dataset.group;
+        const open = el.getAttribute("aria-expanded") === "true";
+        this._prefs.groups[id] = !open;
+        this._savePrefs();
+        this._renderTree();
+      })
+    );
     list.querySelectorAll(".row").forEach((el) =>
       el.addEventListener("click", (e) => {
         const id = el.dataset.topic;
@@ -1323,10 +1474,12 @@ class HaAutoWikiPanel extends Base {
     const page = this._byPath.get(this._current) || this._byPath.get(HOME_PAGE) || this._byPath.get("index.md");
     const editing = this._edit && page && this._edit.path === page.path;
     const rawHtml = this._articleHtml(page);
-    const html = editing ? rawHtml : decoratePage(rawHtml, page, (k) => this.t(k));
+    const html = editing ? rawHtml : decoratePage(rawHtml, page, (k) => this.t(k), this._prefs.hidden);
     this.$("#page").innerHTML = html;
-    this._renderToc(editing ? [] : sectionToc(html));
     this._renderLocalGraph(page);
+    const secs = editing ? [] : sectionToc(this.$("#page").innerHTML);
+    this._renderToc(secs.filter((x) => !x.hidden));
+    this._renderViewbar(page, secs);
     const crumbs = breadcrumbs(page, this._byPath);
     const allPages = page && page.path === HOME_PAGE && this._byPath.has("index.md");
     this.$("#crumbs").innerHTML =
@@ -1359,7 +1512,7 @@ class HaAutoWikiPanel extends Base {
   }
 
   _renderLocalGraph(page) {
-    this.$("#page").querySelector(".lgraph")?.remove();
+    this.$("#page").querySelector('section.sec[data-sec="verbindungen"], section.sec[data-sec="connections"]')?.remove();
     if (!page || page.kind !== "project") return;
     const g = localGraph(this._graph, page.title);
     if (!g || !g.neighbors.length) return;
@@ -1374,15 +1527,21 @@ class HaAutoWikiPanel extends Base {
       pts.map((p) => `<line class="ln" x1="${cx}" y1="${cy}" x2="${p.x.toFixed(1)}" y2="${p.y.toFixed(1)}"/>`).join("") +
       pts.map((p) => `<circle data-path="${esc(p.nb.path || "")}" cx="${p.x.toFixed(1)}" cy="${p.y.toFixed(1)}" r="8" fill="${color(p.nb.kind)}"><title>${esc(p.nb.title)}</title></circle><text x="${p.x.toFixed(1)}" y="${(p.y + 20).toFixed(1)}" text-anchor="middle">${esc(String(p.nb.title).slice(0, 22))}</text>`).join("") +
       `<circle cx="${cx}" cy="${cy}" r="14" fill="var(--primary-color)"/><text x="${cx}" y="${cy - 20}" text-anchor="middle" style="font-weight:500">${esc(g.center.title)}</text></svg>`;
-    const card = document.createElement("div");
-    card.className = "lgraph";
-    card.innerHTML = `<h2>${esc(this.t("local_graph"))}</h2>${svg}`;
+    const card = document.createElement("section");
+    card.className = "sec";
+    card.dataset.sec = slug(this.t("local_graph"));
+    card.dataset.title = this.t("local_graph");
+    card.hidden = this._prefs.hidden.includes(card.dataset.sec);
+    const inner = document.createElement("div");
+    inner.className = "lgraph";
+    inner.innerHTML = `<h2>${esc(this.t("local_graph"))}</h2>${svg}`;
+    card.appendChild(inner);
     card.addEventListener("click", (e) => {
       const c = e.target.closest("circle[data-path]");
       if (c && c.dataset.path && this._byPath.has(c.dataset.path.split("#")[0])) this._open(c.dataset.path);
     });
     const article = this.$("#page");
-    const tech = article.querySelector("details.fold:last-of-type");
+    const tech = article.querySelector(':scope > section.sec[data-sec="technische-details"], :scope > section.sec[data-sec="technical-details"]');
     article.insertBefore(card, tech || null);
   }
 
