@@ -3,6 +3,14 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.4.2
+
+**Deutsch**
+- Seite „Wenn etwas nicht geht“: zusätzlicher optionaler Abschnitt „Für Gäste“ (für neu angelegte Seiten).
+
+**English**
+- "When something stops working" page: additional optional "For guests" section (for newly created pages).
+
 ## 0.4.1
 
 **Deutsch**
