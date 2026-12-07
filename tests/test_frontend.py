@@ -115,3 +115,15 @@ def test_topic_expand_never_navigates_to_the_map():
     assert json.loads(out) == [False, True, False]
     src = PANEL.read_text(encoding="utf-8")
     assert 'data-toggle=' in src and "Aufklappen navigiert nie" in src
+
+
+def test_diagram_target_and_no_duplicate_tab_entries_in_tree():
+    out = _node(r'''
+      const pages=[{path:"overview/big-picture.md",title:"Big",kind:"overview"},{path:"overview/topics.md",title:"Themen",kind:"overview"},
+        {path:"overview/day.md",title:"Tag",kind:"overview"},{path:"projects/bbq.md",title:"BBQ",kind:"project"},{path:"dashboards/d.md",title:"Grill",kind:"dashboard"}];
+      const tree=m.buildTree(pages,{nodes:[],edges:[]});
+      console.log(JSON.stringify([tree.home.map(h=>h.path),
+        m.nodeTarget({kind:"topic",title:"BBQ",path:"overview/topics.md"},pages),
+        m.nodeTarget({kind:"topic",title:"Ohne Seite",path:"overview/topics.md"},pages),
+        m.nodeTarget({kind:"dashboard",title:"Grill"},pages), m.nodeTarget({kind:"device",title:"x"},pages)]))''')
+    assert json.loads(out) == [["overview/big-picture.md"], "projects/bbq.md", "overview/topics.md#ohne-seite", "dashboards/d.md", None]

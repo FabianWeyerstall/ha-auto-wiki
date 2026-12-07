@@ -310,7 +310,8 @@ function buildTree(pages, graph) {
   const edges = (graph && graph.edges) || [];
   const nodeById = new Map(nodes.map((n) => [n.id, n]));
   const projectByTitle = new Map(pages.filter((p) => p.kind === "project").map((p) => [p.title, p.path]));
-  const home = pages.filter((p) => p.kind === "overview").map((p) => ({ path: p.path, title: p.title, kind: p.kind }));
+  // Themen-Landkarte und Tagesablauf stehen im Reiter „Landkarte“, nicht doppelt im Baum.
+  const home = pages.filter((p) => p.kind === "overview" && p.path === HOME_PAGE).map((p) => ({ path: p.path, title: p.title, kind: p.kind }));
   const topics = nodes
     .filter((n) => n.kind === "topic")
     .sort((a, b) => String(a.title).localeCompare(String(b.title)))
@@ -329,6 +330,17 @@ function buildTree(pages, graph) {
     .filter((g) => g.items.length);
   const tech = pages.filter((p) => p.kind === "index" && p.path !== "index.md").map((p) => ({ path: p.path, title: p.title, kind: p.kind }));
   return { home, topics, more, tech, used };
+}
+
+// Ziel von „Wiki-Seite öffnen“ im Diagramm: Thema → eigene Themenseite (sonst dessen Abschnitt in der Landkarte),
+// Dashboard/Bereich → Seite mit gleichem Titel, Automation/Skript → ihre Seite.
+function nodeTarget(node, pages) {
+  const byPath = new Map(pages.map((p) => [p.path, p]));
+  const sameTitle = (kind) => pages.find((p) => p.kind === kind && p.title === node.title);
+  if (node.kind === "topic") return (sameTitle("project") || {}).path || `overview/topics.md#${slug(node.title)}`;
+  if (node.kind === "dashboard") return (sameTitle("dashboard") || {}).path || null;
+  if (node.kind === "area") return (sameTitle("area") || {}).path || null;
+  return node.path && byPath.has(node.path) ? node.path : null;
 }
 
 // Nur echte Themenseiten sind ein Navigationsziel; die Landkarte ist es nicht.
@@ -1709,7 +1721,7 @@ class HaAutoWikiPanel extends Base {
     }
     const near = [...neighborsOf(this._vis.edges, node.id)].map((id) => this._vis.nodes.find((n) => n.id === id)).filter(Boolean);
     near.sort((a, b) => a.title.localeCompare(b.title));
-    const page = node.path && this._byPath.has(node.path) ? node.path : null;
+    const page = nodeTarget(node, this._pages);
     box.innerHTML = `<h3>${esc(node.title)}</h3><div class="kind">${esc(this.t("k_" + node.kind))}</div>
       ${near.length ? `<div class="kind">${esc(this.t("connected"))} (${near.length})</div><ul>${near.slice(0, 40).map((n) => `<li><a href="#" data-select="${esc(n.id)}" style="color:var(--primary-color)">${esc(n.title)}</a></li>`).join("")}</ul>` : ""}
       ${page ? `<button class="btn" data-open="${esc(page)}">${this._icon("mdi:book-open-page-variant")}${esc(this.t("open_page"))}</button>` : ""}`;
@@ -1728,5 +1740,5 @@ if (typeof customElements !== "undefined") {
   customElements.define("ha-auto-wiki-panel", HaAutoWikiPanel);
 }
 if (typeof module !== "undefined") {
-  module.exports = { buildTree, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
+  module.exports = { buildTree, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
 }
