@@ -120,3 +120,19 @@ async def test_overview_has_label_tip():
     _, pages = render()
     text = pages["overview/big-picture.md"].text
     assert "/config/labels/dashboard" in text and "/config/areas/dashboard" in text
+
+
+async def test_old_emergency_page_gets_new_sections_once(hass: HomeAssistant, tmp_path: Path):
+    manager = await _rebuilt(hass, tmp_path)
+    page = tmp_path / "wiki" / "custom" / "wenn-etwas-nicht-geht.md"
+    text = page.read_text(encoding="utf-8")
+    assert "Wo sind die Passwörter?" in text and "Datensicherung" in text
+    # Altbestand (0.4/0.5): ohne neue Abschnitte, mit eigener Eintragung
+    cut = text.split("## Wo sind die Passwörter?")[0].rstrip() + "\n"
+    page.write_text(cut.replace("Hier eintragen: Wo ist der Sicherungskasten", "Sicherungskasten im Keller. Hier eintragen: Wo ist der Sicherungskasten"), encoding="utf-8")
+    manager.hist["emergency_v"] = 1
+    await manager.async_rebuild()
+    again = page.read_text(encoding="utf-8")
+    assert "Wo sind die Passwörter?" in again and "Sicherungskasten im Keller" in again
+    await manager.async_rebuild()
+    assert page.read_text(encoding="utf-8").count("Wo sind die Passwörter?") == 1

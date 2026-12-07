@@ -153,3 +153,10 @@ def test_section_order_helpers_and_per_kind_prefs():
 def test_preview_renders_markdown_and_wikilinks():
     html = _node(r'''console.log(m.previewHtml("## Titel\n\nSiehe [[Flurlicht|Licht]] und <b>x</b>"))''')
     assert "<h2" in html and "<strong>Licht</strong>" in html and "<b>x</b>" not in html
+
+
+def test_simple_mode_hides_technical_sections():
+    out = _node(r'''console.log(JSON.stringify([m.effectiveHidden(["notizen"], true, ["x"]), m.effectiveHidden(["notizen"], false, ["x"])]))''')
+    simple, full = json.loads(out)
+    assert "technische-details" in simple and "eigenheiten" in simple and "notizen" in simple and "x" in simple
+    assert full == ["notizen"]

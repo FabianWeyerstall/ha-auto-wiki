@@ -3,6 +3,16 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.7.0
+
+**Deutsch**
+- Einfach / Alles: Seiten zeigen standardmäßig die einfache Ansicht für Menschen ohne Technikwissen (Zweck, Ablauf, Zusammenhänge, „Wenn es nicht klappt“, Notizen). Technische Details, Eigenheiten, beteiligte Entitäten und das Verbindungsdiagramm sind ausgeblendet. Der Knopf oben auf der Seite schaltet auf „Alle Details sichtbar“ um, die Wahl wird im Browser gemerkt.
+- Seite „Wenn etwas nicht geht“: neue Abschnitte „Wo sind die Passwörter?“ (nur der Hinweis, wo sie liegen), „Abos und Konten“, „Datensicherung“ und „Wartung“. Bestehende Seiten bekommen sie einmal unten angehängt, nichts Vorhandenes wird verändert.
+
+**English**
+- Simple / All: pages show the simple view for people without technical knowledge by default (purpose, flow, connections, "If it does not work", notes). Technical details, quirks, entities involved and the connection diagram are hidden. The button at the top of the page switches to "All details visible"; the choice is remembered in the browser.
+- "When something stops working" page: new sections "Where are the passwords?" (only the pointer to where they are), "Subscriptions and accounts", "Backups" and "Maintenance". Existing pages get them appended once at the bottom; nothing existing is changed.
+
 ## 0.6.2
 
 **Deutsch**

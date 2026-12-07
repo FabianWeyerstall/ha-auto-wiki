@@ -141,6 +141,10 @@ class WikiManager:
             await self._seed_emergency_page()
         custom = await hass.async_add_executor_job(load_custom_pages, str(self.output_dir))
         self.custom = {c.path: c for c in custom}
+        if self.hist.get("emergency_seeded") and self.hist.get("emergency_v", 1) < 2:
+            await self._extend_emergency_page()
+            custom = await hass.async_add_executor_job(load_custom_pages, str(self.output_dir))
+            self.custom = {c.path: c for c in custom}
         self.hist["rebaseline"] = self.hist.get("version") != VERSION
         pages, ai_inputs, graph, unlabeled = await hass.async_add_executor_job(
             _render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None, custom, self.hist
@@ -234,7 +238,7 @@ class WikiManager:
         await self._hist_save()
 
     async def _hist_save(self) -> None:
-        keys = ("hashes", "log", "since", "emergency_seeded", "notes_ts", "setup", "version")
+        keys = ("hashes", "log", "since", "emergency_seeded", "notes_ts", "setup", "version", "emergency_v")
         await self._hist_store.async_save({k: self.hist[k] for k in keys if k in self.hist})
 
     def _mark_outdated_notes(self, pages: list[Page], placeholders: tuple[str, ...]) -> None:
@@ -272,7 +276,7 @@ class WikiManager:
         def job() -> None:
             today = dt_util.now().strftime("%Y-%m-%d")
             title = tr("em_title")
-            page = CustomPage(unique_path(base, title), title, tr("em_body"), tr("em_category"), [], "user", today, today)
+            page = CustomPage(unique_path(base, title), title, tr("em_body") + tr("em_extra"), tr("em_category"), [], "user", today, today)
             write_custom_page(base, page, must_exist=False)
 
         try:
@@ -280,6 +284,21 @@ class WikiManager:
         except CustomPageError:
             pass
         self.hist["emergency_seeded"] = True  # gelöscht bleibt gelöscht
+        self.hist["emergency_v"] = 2
+        await self._hist_save()
+
+    async def _extend_emergency_page(self) -> None:
+        """Seiten aus Version 0.4/0.5 bekommen die neuen Abschnitte einmal unten angehängt (nichts wird verändert)."""
+        tr = Translator(self.language)
+        self.hist["emergency_v"] = 2
+        base = str(self.output_dir)
+        for page in list(self.custom.values()):
+            if page.title == tr("em_title") and tr("em_extra_marker") not in page.body:
+                new = CustomPage(page.path, page.title, page.body.rstrip("\n") + tr("em_extra"), page.category, page.labels, page.by,
+                                 page.created, dt_util.now().strftime("%Y-%m-%d"))
+                # läuft schon unter dem Rebuild-Lock: direkt schreiben, nicht über async_update_page
+                await self.hass.async_add_executor_job(lambda n=new: write_custom_page(base, n, must_exist=True))
+                break
         await self._hist_save()
 
     async def async_export(self, *, to_file: bool) -> Any:
