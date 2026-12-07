@@ -518,6 +518,7 @@ class MarkdownRenderer:
             body.append(t("affects_none"))
         body.append("")
 
+        body += self.trouble_section(a)
         body += self.connections(a, dashboards, callers)
 
         body += [f"## {t('quirks')}", ""]
@@ -555,6 +556,41 @@ class MarkdownRenderer:
         }
         self.add(p, a.title, item.kind, body, link=ha_link, meta=meta, labels=item.labels, areas=areas,
                  dashboards=[d.title for d in dashboards])
+
+    def trouble_section(self, a: Analyzed) -> list[str]:
+        """„Wenn es nicht klappt“: Prüfschritte nur aus dem, was die Automation selbst sagt (nichts Geratenes)."""
+        t, item, cfg = self.t, a.item, a.item.config
+        body = [f"## {t('trouble_title')}", "", t("trouble_intro"), ""]
+        n = 1
+        if item.kind == "automation":
+            state = t("trouble_state_on") if item.state == "on" else (t("trouble_state_off") if item.state == "off" else t("trouble_state_unknown"))
+            body.append(f"{n}. {t('trouble_enabled')} {state}")
+            n += 1
+            last = t("trouble_last", ts=item.last_triggered) if item.last_triggered else t("trouble_never")
+            body.append(f"{n}. {t('trouble_ran')} {last}")
+            n += 1
+            trig = [f"{self._each([], 'trigger', self.ex.trigger, x)}" for x in get_triggers(cfg)][:6]
+            if trig:
+                body.append(f"{n}. {t('trouble_trigger')}")
+                body += [f"   - {x}" for x in trig]
+                n += 1
+            conds = [f"{self._each([], 'condition', self.ex.condition, x)}" for x in get_conditions(cfg)][:6]
+            if conds:
+                body.append(f"{n}. {t('trouble_cond')}")
+                body += [f"   - {x}" for x in conds]
+                n += 1
+        else:
+            body.append(f"{n}. {t('trouble_script_start')}")
+            n += 1
+        names = sorted({name for name, _area, _dom in a.affected}, key=natural)[:8]
+        if names:
+            body.append(f"{n}. {t('trouble_devices', names=', '.join(md_escape(x) for x in names))}")
+            n += 1
+        if item.config.get("id") or item.kind == "script":
+            kind_url = "automation" if item.kind == "automation" else "script"
+            body.append(f"{n}. [{t('trouble_trace')}](/config/{kind_url}/trace/{item.key})")
+        body.append("")
+        return body
 
     def ai_section(self, a: Analyzed, path: str) -> list[str]:
         """Optionaler, klar gekennzeichneter KI-Abschnitt. Ohne KI-Cache bleibt er leer."""

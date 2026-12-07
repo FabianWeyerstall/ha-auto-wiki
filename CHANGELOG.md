@@ -3,6 +3,14 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.5.0
+
+**Deutsch**
+- Fehlersuche: Jede Automations- und Skriptseite hat den Abschnitt „Wenn es nicht klappt“ mit Prüfschritten in Laiensprache: eingeschaltet? lief sie? stimmt der Auslöser? sind die Bedingungen erfüllt? funktionieren die beteiligten Geräte? Dazu ein Link zum Ablauf des letzten Laufs in Home Assistant. Alles stammt aus der Automation selbst, nichts ist geraten, und der Abschnitt lässt sich wie die anderen ausblenden.
+
+**English**
+- Troubleshooting: every automation and script page has an "If it does not work" section with plain-language checks: switched on? did it run? is the trigger right? are the conditions met? do the devices involved work? Plus a link to the last run's trace in Home Assistant. Everything comes from the automation itself, nothing is guessed, and the section can be hidden like the others.
+
 ## 0.4.2
 
 **Deutsch**
