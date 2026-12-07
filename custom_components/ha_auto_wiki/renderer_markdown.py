@@ -14,6 +14,7 @@ from .explain import Explainer, as_list, get_actions, get_conditions, get_trigge
 from .i18n import Translator
 from .model import ScriptLike, Snapshot
 from .narrative import Narrator
+from .overview import build_day, build_system_map, render_day, render_topics
 from .patterns import detect as detect_patterns
 from .quirks import HELPER_DOMAINS, collect_entities, collect_refs, scan_quirks
 
@@ -372,6 +373,7 @@ class MarkdownRenderer:
             lambda: self.render_integrations(autos + scripts),
             lambda: self.render_projects(autos + scripts, dashboards, dash_matches, by_key),
             lambda: self.render_glossary(),
+            lambda: self.render_overview(autos + scripts, dashboards, dash_matches),
             lambda: self.render_home(autos, scripts, dashboards),
         ):
             self._safe_page("", "", step)
@@ -757,6 +759,15 @@ class MarkdownRenderer:
             self.add(p, label, "project", body)
         self.add("projects/index.md", t("projects"), "index", index or [t("none")])
 
+    def render_overview(self, items: list[Analyzed], dashboards: list[DashboardInfo], dash_matches: dict[str, list[Match]]) -> None:
+        t = self.t
+        smap = build_system_map(self.s, items, dashboards, self._dash_labels, dash_matches,
+                                lambda a: service_domains(get_actions(a.item.config)), t)
+        self.system_map = smap  # Grundlage für eine spätere grafische Karte (smap.to_graph())
+        self.add("overview/topics.md", t("ov_topics_title"), "overview", render_topics(smap, self, t, slugify, md_escape))
+        day = build_day(items, t, self.s.name)
+        self.add("overview/day.md", t("ov_day_title"), "overview", render_day(day, smap, self, t, md_escape))
+
     def render_home(self, autos: list[Analyzed], scripts: list[Analyzed], dashboards: list[DashboardInfo]) -> None:
         t = self.t
         p = "index.md"
@@ -770,6 +781,14 @@ class MarkdownRenderer:
             ("projects", len(self.s.labels)),
         ):
             body.append(f"- {self.link(p, f'{folder}/index.md', t(folder))}: {count}")
+        if any(pg.path == "overview/topics.md" for pg in self.pages):
+            body.insert(body.index(f"## {t('overview')}"), f"## {t('overview_title')}")
+            body.insert(body.index(f"## {t('overview')}"), "")
+            body.insert(body.index(f"## {t('overview')}"), t("ov_home_text"))
+            body.insert(body.index(f"## {t('overview')}"), "")
+            body.insert(body.index(f"## {t('overview')}"), f"- {self.link(p, 'overview/topics.md', t('ov_topics_title'))}")
+            body.insert(body.index(f"## {t('overview')}"), f"- {self.link(p, 'overview/day.md', t('ov_day_title'))}")
+            body.insert(body.index(f"## {t('overview')}"), "")
         body.append(f"- {self.link(p, 'glossary.md', t('glossary'))}")
         self.pages.append(Page(p, t("home_title"), "home", "\n".join([f"# {t('home_title')}", ""] + body + self.footer())))
 

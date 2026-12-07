@@ -667,6 +667,10 @@ _DE_NEW.update({"t_timer_finished": "wenn der Timer {entity} abläuft", "any_tim
 _EN_NEW.update({"t_timer_finished": "when the timer {entity} finishes", "any_timer": "any timer"})
 _DE_NEW.update({"ai_heading": "KI-Erklärung", "ai_label": "🤖 KI-generiert ({model}, {ts}). Kann Fehler enthalten. Verlässlich ist der lokal erzeugte Text auf dieser Seite."})
 _EN_NEW.update({"ai_heading": "AI explanation", "ai_label": "🤖 AI-generated ({model}, {ts}). May contain mistakes. The locally generated text on this page is the reliable basis."})
+from .i18n_overview import DE as _DE_OV, EN as _EN_OV  # noqa: E402
+
+_DE_NEW.update(_DE_OV)
+_EN_NEW.update(_EN_OV)
 TEXTS["de"].update(_DE_NEW)
 TEXTS["en"].update(_EN_NEW)
 

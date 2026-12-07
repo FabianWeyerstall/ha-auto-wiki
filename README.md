@@ -22,6 +22,12 @@ _English: Auto Wiki turns your Home Assistant setup into a self-updating Markdow
 | **Bereiche / Integrationen** | Geräte, Entitäten und betroffene Automationen pro Raum bzw. Integration |
 | **Seitenleiste** | Panel „Wiki“ (nur Admins) im Look & Feel von Home Assistant (Theme-Farben, Hell/Dunkel, mdi-Icons, Karten, Hinweisboxen, mobil mit Zurück-Pfeil): Volltextsuche, Filter-Chips nach Seitentyp, Brotkrumen, Knopf „In Home Assistant öffnen“ zur passenden Einstellungsseite, „Neu erzeugen“ |
 
+### Das System im Überblick (erster Wurf)
+
+- **Themen-Landkarte** (`overview/topics.md`): gruppiert Automationen, Skripte, Dashboards, Räume, Geräte und Helfer nach Funktionsbereichen. Sicher sind Themen aus **Labels**; ohne Label rät Auto Wiki (Automationen, die überwiegend Entitäten eines Labels beobachten, kommen dorthin, sonst nach gesteuerter Geräteart wie Licht oder Heizung). Jedes Thema nennt, wie sicher die Zuordnung ist, und wo es andere Themen berührt.
+- **Tagesablauf** (`overview/day.md`): morgens, tagsüber, abends, nachts, bei Anwesenheit, regelmäßig, beim Start und „jederzeit bei Ereignissen“, abgeleitet aus Uhrzeit-, Sonnen- und Anwesenheits-Auslösern.
+- Die Landkarte ist intern als Graph (Knoten und Kanten) angelegt, als Grundlage für eine spätere grafische Karte.
+
 ### Wie Dashboards und Automationen zusammengeführt werden
 
 1. **Labels sind die explizite Projektzuordnung.** Trägt eine Automation das Label „BBQ“ und passt das Label zum Dashboard (Name steckt im Titel/der URL, z. B. „BBQ Grill“, oder mindestens ein Drittel der Dashboard-Entitäten trägt es), gehört sie sicher dazu.

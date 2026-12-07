@@ -16,6 +16,7 @@ const UI = {
     integration: "Integrationen",
     project: "Projekte",
     index: "Übersichten",
+    overview: "Zusammenhänge",
     glossary: "Glossar",
     rebuild: "Neu erzeugen",
     rebuilding: "Wird erzeugt …",
@@ -40,6 +41,7 @@ const UI = {
     integration: "Integrations",
     project: "Projects",
     index: "Overviews",
+    overview: "How it fits together",
     glossary: "Glossary",
     rebuild: "Rebuild",
     rebuilding: "Rebuilding …",
@@ -54,7 +56,7 @@ const UI = {
   },
 };
 
-const KINDS = ["automation", "script", "dashboard", "project", "area", "integration", "glossary", "index"];
+const KINDS = ["overview", "automation", "script", "dashboard", "project", "area", "integration", "glossary", "index"];
 
 // Dieselben mdi-Icons wie in Home Assistant.
 const ICONS = {
@@ -66,6 +68,7 @@ const ICONS = {
   integration: "mdi:puzzle",
   glossary: "mdi:book-alphabet",
   index: "mdi:format-list-bulleted",
+  overview: "mdi:sitemap",
   home: "mdi:book-open-page-variant",
 };
 
