@@ -19,6 +19,8 @@ class EntityInfo:
     device: str | None = None
     integration: str | None = None
     labels: list[str] = field(default_factory=list)
+    registry_id: str | None = None
+    device_id: str | None = None
 
     @property
     def domain(self) -> str:
@@ -82,6 +84,8 @@ class Snapshot:
     scripts: list[ScriptLike] = field(default_factory=list)
     dashboards: list[Dashboard] = field(default_factory=list)
     generated_at: str = ""
+    registry_ids: dict[str, str] = field(default_factory=dict)  # Registry-ID -> entity_id
+    area_names: dict[str, str] = field(default_factory=dict)  # area_id -> Name
 
     def name(self, entity_id: str) -> str:
         info = self.entities.get(entity_id)
@@ -89,3 +93,13 @@ class Snapshot:
 
     def info(self, entity_id: str) -> EntityInfo:
         return self.entities.get(entity_id) or EntityInfo(entity_id=entity_id, name=entity_id)
+
+    def entity_for_registry_id(self, registry_id: str) -> str | None:
+        return self.registry_ids.get(registry_id)
+
+    def device_name(self, device_id: str) -> str | None:
+        device = self.devices.get(device_id)
+        return device.name if device else None
+
+    def area_name(self, area_id: str) -> str | None:
+        return self.area_names.get(area_id)

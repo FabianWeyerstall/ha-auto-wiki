@@ -12,6 +12,7 @@ _English: Auto Wiki turns your Home Assistant setup into a self-updating Markdow
 |---|---|
 | **Automationen** | Eine Seite pro Automation (Dateiname = Automation-ID, bleibt beim Umbenennen stabil): Zweck (Beschreibung), „Kurz gesagt“-Satz, Auslöser, Bedingungen und Ablauf in Klartext, Eigenheiten, beteiligte Entitäten mit Bereich und Integration, zugehörige Dashboards, YAML zum Aufklappen |
 | **Skripte** | Wie Automationen, plus Übergabeparameter (`fields`) und „Wird aufgerufen von“ |
+| **Lesbarkeit** | Geräte-IDs und Registry-Hashes werden zu Geräte-, Entitäts- und Raumnamen aufgelöst (Geräte-Aktionen, -Trigger und -Bedingungen inklusive). Gleichartige Aktionen werden zusammengefasst („öffne 12 Rollläden ganz“), Zeiten und Zustände in Alltagssprache („1 Stunde nach Sonnenaufgang“, „an/aus“). Ohne Beschreibung wird ein Zweck-Satz abgeleitet (was wird gesteuert, wann läuft es, welche Räume, welches Projekt) und unter „Was wird beeinflusst?“ nach Räumen gruppiert |
 | **Eigenheiten** | Modus (`single`/`restart`/`queued`/`parallel`), Trigger-IDs, `choose`/`if`, `delay`/`wait_*`, `for:`-Dauern, Templates, Schleifen, `continue_on_error`, deaktivierte Schritte, genutzte Helfer, aufgerufene Skripte, Blueprints |
 | **Dashboards** | Tabs, Sections und Karten (auch verschachtelt und Custom Cards), Tippen/Halten-Aktionen, Sichtbarkeitsregeln und bedingte Karten, plus alle zugehörigen Automationen und Skripte |
 | **Projekte (Labels)** | Eine Seite pro HA-Label, z. B. „BBQ“: alles, was das Label trägt, plus Automationen, die mit diesen Entitäten arbeiten |

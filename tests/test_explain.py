@@ -23,18 +23,20 @@ def test_language_tables_have_same_keys():
 def test_numeric_state_with_helper_threshold_and_for():
     text = ex().trigger({"trigger": "numeric_state", "entity_id": "sensor.grill_fuehler_1",
                          "above": "input_number.bbq_ziel_1", "for": {"seconds": 30}})
-    assert text == "wenn **Grill Fühler 1** über **Zieltemperatur Fühler 1** steigt und das für 30 Sek."
+    assert text == "wenn **Grill Fühler 1** über **Zieltemperatur Fühler 1** steigt und das für 30 Sekunden"
 
 
 def test_legacy_platform_syntax_and_trigger_id():
     text = ex().trigger({"platform": "state", "entity_id": ["binary_sensor.bewegung_flur"], "from": "off", "to": "on", "id": "an"})
-    assert text == "wenn **Bewegung Flur** von „off“ zu „on“ wechselt [Kennung: an]"
+    assert text == "wenn **Bewegung Flur** von „aus“ zu „an“ wechselt [Kennung: an]"
 
 
 def test_triggers_english():
     e = ex("en")
-    assert e.trigger({"trigger": "sun", "event": "sunset", "offset": "-00:30:00"}) == "at sunset (offset -00:30:00)"
-    assert e.trigger({"trigger": "time", "at": "07:30:00"}) == "at 07:30:00"
+    assert e.trigger({"trigger": "sun", "event": "sunset", "offset": "-00:30:00"}) == "30 minutes before sunset"
+    assert e.trigger({"trigger": "time", "at": "07:30:00"}) == "at 07:30"
+    assert ex().trigger({"trigger": "sun", "event": "sunrise", "offset": "01:00:00"}) == "1 Stunde nach Sonnenaufgang"
+    assert ex().trigger({"trigger": "time", "at": "07:30:00"}) == "um 07:30 Uhr"
     assert e.trigger({"trigger": "homeassistant", "event": "start"}) == "when Home Assistant starts"
 
 
@@ -45,10 +47,10 @@ def test_webhook_id_is_never_shown():
 
 def test_durations():
     e = ex()
-    assert e.duration("00:05:00") == "5 Min."
-    assert e.duration({"hours": 1, "minutes": 30}) == "1 Std. 30 Min."
-    assert e.duration(90) == "1 Min. 30 Sek."
-    assert ex("en").duration("01:00:05") == "1 h 5 s"
+    assert e.duration("00:05:00") == "5 Minuten"
+    assert e.duration({"hours": 1, "minutes": 30}) == "1 Stunde 30 Minuten"
+    assert e.duration(90) == "1 Minute 30 Sekunden"
+    assert ex("en").duration("01:00:05") == "1 hour 5 seconds"
 
 
 def test_conditions():
@@ -59,7 +61,7 @@ def test_conditions():
     assert e.condition({"condition": "or", "conditions": [
         {"condition": "state", "entity_id": "person.fabian", "state": "home"},
         {"condition": "trigger", "id": "x"},
-    ]}) == "mindestens eins davon: **Fabian** ist „home“; der Auslöser war „x“"
+    ]}) == "mindestens eins davon: **Fabian** ist „zuhause“; der Auslöser war „x“"
 
 
 def test_service_calls():
@@ -83,17 +85,17 @@ def test_nested_actions_choose_if_wait():
     assert texts[0] == "0:Fallunterscheidung:"
     assert "1:Fall 1, falls gilt: der Auslöser war „zu_heiss“" in texts
     assert "1:sonst" in texts
-    assert any(t.startswith("0:falls gilt: **Sonne** ist „below_horizon“") for t in texts)
+    assert any(t.startswith("0:falls gilt: **Sonne** ist „unter dem Horizont“") for t in texts)
     assert "2:schalte **Terrassenlicht** ein (Helligkeit 60 %)" in texts
-    assert texts[-1].startswith("0:warte bis die Formel wahr ist") and "(höchstens 10 Min.)" in texts[-1]
+    assert texts[-1].startswith("0:warte bis die Formel wahr ist") and "(höchstens 10 Minuten)" in texts[-1]
 
 
 def test_summary_sentence():
     flur = other_automations()[0]
     summary = ex().summary(flur.config)
     assert summary == (
-        "Wenn **Bewegung Flur** zu „on“ wechselt, sofern Sonnenstand: nach Sonnenuntergang und vor Sonnenaufgang, "
-        "dann: schalte **Flur Licht** ein (Helligkeit 30 %), warte 2 Min. und schalte **Flur Licht** aus."
+        "Wenn **Bewegung Flur** zu „an“ wechselt, sofern Sonnenstand: nach Sonnenuntergang und vor Sonnenaufgang, "
+        "dann: schalte **Flur Licht** ein (Helligkeit 30 %), warte 2 Minuten und schalte **Flur Licht** aus."
     )
     assert ex("en").summary(flur.config).startswith("When **Bewegung Flur** changes to “on”, provided that")
 
@@ -102,8 +104,8 @@ def test_script_sequence_summary_has_no_trigger_part():
     from .mock_data import scripts
 
     summary = ex().summary(scripts()[0].config)
-    assert summary.startswith("Schalte **Alarm Fühler 1**")
-    assert "starte den Timer **Ruhezeit Fleisch** (10 Min.)" in summary
+    assert summary.startswith("Schalte **4 Schalter-Helfer** aus")
+    assert "starte den Timer **Ruhezeit Fleisch** (10 Minuten)" in summary
 
 
 # ---- Regression: Jinja-Templates in Dauern/Schwellwerten (Fehler "could not convert string to float")
@@ -131,7 +133,7 @@ def test_template_durations_are_shown_as_templates_not_converted():
     assert e.duration({"seconds": "{{ cycle1 | int }}"}) == "`{{ cycle1 | int }}` s"
     assert e.duration("{{ cycle1 | int }}") == "`{{ cycle1 | int }}`"
     assert e.duration({"hours": 1, "minutes": "{{ m }}"}) == "1 h `{{ m }}` min"
-    assert e.duration({"hours": 1, "minutes": 30}) == "1 Std. 30 Min."  # normale Werte unverändert
+    assert e.duration({"hours": 1, "minutes": 30}) == "1 Stunde 30 Minuten"  # normale Werte unverändert
     assert e.trigger(CYCLE_CONFIG["triggers"][0]).endswith("für `{{ cycle1 | int }}` s") or "`{{ cycle1 | int }}` s" in e.trigger(CYCLE_CONFIG["triggers"][0])
     assert "`{{ cycle1 | int }}`" in e.trigger(CYCLE_CONFIG["triggers"][1])
     assert "`{{ cycle1 | int }}`" in e.summary(CYCLE_CONFIG)

@@ -6,6 +6,7 @@ und die neue Syntax (``trigger:``/``action:``, ``triggers:``/``actions:``).
 
 from __future__ import annotations
 
+import re
 from collections.abc import Callable
 from typing import Any
 
@@ -15,6 +16,7 @@ Line = tuple[int, str]  # (Einrückungstiefe, Text)
 NameFn = Callable[[str], str]
 
 TEMPLATE_MAX = 80
+HEX_ID = re.compile(r"^[0-9a-f]{32}$")
 
 
 def as_list(value: Any) -> list[Any]:
@@ -54,15 +56,71 @@ def is_template(value: Any) -> bool:
 class Explainer:
     """Erzeugt Klartext für eine Sprache und eine Namensauflösung."""
 
-    def __init__(self, translator: Translator, name_fn: NameFn) -> None:
+    def __init__(
+        self,
+        translator: Translator,
+        name_fn: NameFn,
+        *,
+        device_fn: Callable[[str], str | None] | None = None,
+        area_fn: Callable[[str], str | None] | None = None,
+        registry_fn: Callable[[str], str | None] | None = None,
+    ) -> None:
         self.t = translator
         self._name = name_fn
+        self._device = device_fn
+        self._area = area_fn
+        self._registry = registry_fn
+        self._compact = False  # True: lange Zielllisten nur als „12 Rollläden“
 
     # ------------------------------------------------------------------ Hilfen
+    def resolve(self, ref: str) -> str | None:
+        """Registry-ID (32 Hex-Zeichen, wie in Geräte-Aktionen) -> entity_id."""
+        if HEX_ID.match(ref):
+            return self._registry(ref) if self._registry else None
+        return ref
+
+    def entity_name(self, ref: str) -> str:
+        if HEX_ID.match(ref):
+            eid = self.resolve(ref)
+            return self._name(eid) if eid else self.t("unknown_entity")
+        return self._name(ref)
+
+    def device_name(self, device_id: str) -> str:
+        name = self._device(device_id) if self._device else None
+        return name or self.t("unknown_device")
+
     def ent(self, entity_id: Any) -> str:
         if is_template(entity_id):
             return f"`{short_template(entity_id)}`"
-        return f"**{self._name(str(entity_id))}**"
+        return f"**{self.entity_name(str(entity_id))}**"
+
+    def state(self, value: Any) -> str:
+        """Zustände in Alltagssprache („on“ -> „an“)."""
+        if isinstance(value, list):
+            return self.join([self.state(v) for v in value], "or")
+        if isinstance(value, str) and not is_template(value):
+            return self.t.state(value)
+        return self.value(value)
+
+    def clock(self, value: Any) -> str:
+        """07:00:00 -> 07:00 Uhr."""
+        text = str(value)
+        match = re.match(r"^(\d{1,2}):(\d{2})(?::(\d{2}))?$", text)
+        if not match:
+            return text
+        hh, mm, ss = match.group(1), match.group(2), match.group(3)
+        out = f"{int(hh):02d}:{mm}" + (f":{ss}" if ss and ss != "00" else "")
+        return f"{out} Uhr" if self.t.language == "de" else out
+
+    def offset_seconds(self, offset: Any) -> int | None:
+        if isinstance(offset, (int, float)) and not isinstance(offset, bool):
+            return int(offset)
+        if isinstance(offset, str):
+            match = re.match(r"^([+-]?)(\d+):(\d{2})(?::(\d{2}))?$", offset.strip())
+            if match:
+                total = int(match.group(2)) * 3600 + int(match.group(3)) * 60 + int(match.group(4) or 0)
+                return -total if match.group(1) == "-" else total
+        return None
 
     def join(self, items: list[str], word: str = "and") -> str:
         items = [i for i in items if i]
@@ -127,31 +185,63 @@ class Explainer:
         hours, rest = divmod(int(round(seconds)), 3600)
         minutes, secs = divmod(rest, 60)
         out = []
-        if hours:
-            out.append(self.t("dur_h", n=hours))
-        if minutes:
-            out.append(self.t("dur_m", n=minutes))
-        if secs or not out:
-            out.append(self.t("dur_s", n=secs))
+        for key, n in (("hour", hours), ("min", minutes), ("sec", secs)):
+            if n or (key == "sec" and not out):
+                out.append(self.t("dur_" + key + ("_one" if n == 1 else "_other"), n=n))
         return " ".join(out)
 
-    def targets(self, step: dict[str, Any]) -> str:
-        """Ziele aus ``target``, ``entity_id`` oder ``data.entity_id``."""
-        found: list[str] = []
+    def target_items(self, step: dict[str, Any]) -> list[tuple[str, str]]:
+        """Ziele einer Aktion als (Name, Domain). Registry-IDs und Geräte werden aufgelöst."""
+        found: list[tuple[str, str]] = []
+        fallback_domain = str(step.get("domain", ""))
         sources = [step.get("target") or {}, step.get("data") or {}, step]
+        has_entity = False
         for src in sources:
             if not isinstance(src, dict):
                 continue
             for eid in as_list(src.get("entity_id")):
-                text = self.ent(eid)
-                if text not in found:
-                    found.append(text)
+                if is_template(eid):
+                    item = (f"`{short_template(eid)}`", "")
+                else:
+                    real = self.resolve(str(eid)) or ""
+                    item = (self.entity_name(str(eid)), real.split(".", 1)[0] if real else fallback_domain)
+                has_entity = True
+                if item not in found:
+                    found.append(item)
+        for src in sources:
+            if not isinstance(src, dict):
+                continue
             for key in ("area_id", "device_id", "label_id", "floor_id"):
                 for val in as_list(src.get(key)):
-                    text = f"{key.removesuffix('_id')} `{val}`"
-                    if text not in found:
-                        found.append(text)
-        return self.join(found, "and") if found else ""
+                    if key == "device_id":
+                        if has_entity and src is step:
+                            continue  # bei Geräte-Aktionen reicht die Entität
+                        item = (self.device_name(str(val)), fallback_domain)
+                    elif key == "area_id":
+                        name = (self._area(str(val)) if self._area else None) or str(val)
+                        item = (self.t("area_word", name=name), "")
+                    else:
+                        item = (self.t("group_word"), "")
+                    if item not in found:
+                        found.append(item)
+        return found
+
+    def phrase(self, items: list[tuple[str, str]]) -> str:
+        """„A, B und C“ oder bei vielen „12 Rollläden (A, B, …)“."""
+        names = list(dict.fromkeys(name for name, _ in items))
+        if not names:
+            return ""
+        if len(names) <= 3:
+            return self.join([f"**{n}**" for n in names], "and")
+        domains = {d for _, d in items}
+        noun = self.t(f"noun_{domains.pop()}") if len(domains) == 1 else self.t("noun_default")
+        if noun.startswith("noun_"):
+            noun = self.t("noun_default")
+        head = f"**{len(names)} {noun}**"
+        return head if self._compact else f"{head} ({', '.join(names)})"
+
+    def targets(self, step: dict[str, Any]) -> str:
+        return self.phrase(self.target_items(step))
 
     # --------------------------------------------------------------- Auslöser
     def trigger(self, trig: Any) -> str:
@@ -166,11 +256,11 @@ class Explainer:
             if trig.get("attribute"):
                 text = t("t_state_attr", attribute=trig["attribute"], entity=entity)
             elif to is not None and from_ is not None:
-                text = t("t_state_from_to", entity=entity, from_=self.value(from_), to=self.value(to))
+                text = t("t_state_from_to", entity=entity, from_=self.state(from_), to=self.state(to))
             elif to is not None:
-                text = t("t_state_to", entity=entity, to=self.value(to))
+                text = t("t_state_to", entity=entity, to=self.state(to))
             elif from_ is not None:
-                text = t("t_state_from", entity=entity, from_=self.value(from_))
+                text = t("t_state_from", entity=entity, from_=self.state(from_))
             else:
                 text = t("t_state_any", entity=entity)
         elif platform == "numeric_state":
@@ -184,15 +274,20 @@ class Explainer:
             else:
                 text = t("t_numeric_below", entity=entity, below=self.threshold(below))
         elif platform == "time":
-            ats = [self.ent(a) if isinstance(a, str) and "." in a else str(a) for a in as_list(trig.get("at"))]
+            ats = [self.ent(a) if isinstance(a, str) and "." in a else self.clock(a) for a in as_list(trig.get("at"))]
             text = t("t_time", at=self.join(ats, "and"))
         elif platform == "time_pattern":
             pattern = ", ".join(f"{k}={trig[k]}" for k in ("hours", "minutes", "seconds") if k in trig)
             text = t("t_time_pattern", pattern=pattern)
         elif platform == "sun":
-            text = t("t_sun_sunset") if trig.get("event") == "sunset" else t("t_sun_sunrise")
-            if trig.get("offset"):
-                text += t("t_sun_offset", offset=trig["offset"])
+            event = "sunset" if trig.get("event") == "sunset" else "sunrise"
+            secs = self.offset_seconds(trig.get("offset")) if trig.get("offset") else 0
+            if secs is None:
+                text = t(f"t_sun_{event}") + t("t_sun_offset", offset=trig["offset"])
+            elif secs == 0:
+                text = t(f"t_sun_{event}")
+            else:
+                text = t("t_sun_after" if secs > 0 else "t_sun_before", duration=self.duration(abs(secs)), event=t(f"word_{event}"))
         elif platform == "event":
             text = t("t_event", event=trig.get("event_type", "?"))
         elif platform == "zone":
@@ -207,7 +302,9 @@ class Explainer:
         elif platform == "webhook":
             text = t("t_webhook")  # webhook_id bewusst nicht ausgeben (geheim)
         elif platform == "device":
-            text = t("t_device", type=trig.get("type", "?"), device=self.ents(trig.get("entity_id")) if trig.get("entity_id") else f"`{trig.get('device_id', '?')}`")
+            who = self.ents(trig.get("entity_id")) if trig.get("entity_id") else f"**{self.device_name(str(trig.get('device_id', '')))}**"
+            typ = str(trig.get("type", "?"))
+            text = t(f"dtr_{typ}", entity=who) if t.has(f"dtr_{typ}") else t("t_device", type=humanize(typ), device=who)
         elif platform == "tag":
             text = t("t_tag")
         elif platform == "calendar":
@@ -235,7 +332,7 @@ class Explainer:
         kind = cond.get("condition", "?")
         entity = self.ents(cond.get("entity_id"), "and")
         if kind == "state":
-            text = t("c_state", entity=entity, state=self.value(cond.get("state")))
+            text = t("c_state", entity=entity, state=self.state(cond.get("state")))
             if cond.get("for") is not None:
                 text += t("t_for", duration=self.duration(cond["for"]))
         elif kind == "numeric_state":
@@ -268,6 +365,10 @@ class Explainer:
             text = t("c_sun", what=self.join(what, "and"))
         elif kind == "template":
             text = t("c_template", template=short_template(cond.get("value_template", "")))
+        elif kind == "device":
+            who = entity if cond.get("entity_id") else f"**{self.device_name(str(cond.get('device_id', '')))}**"
+            typ = str(cond.get("type", "?"))
+            text = t(f"dco_{typ}", entity=who) if t.has(f"dco_{typ}") else t("c_device_generic", type=humanize(typ), entity=who)
         elif kind == "trigger":
             text = t("c_trigger", id=self.join([str(i) for i in as_list(cond.get("id"))], "or"))
         elif kind == "zone":
@@ -287,14 +388,80 @@ class Explainer:
     def _time_ref(self, value: Any) -> str:
         if isinstance(value, str) and "." in value and not _is_number(value.replace(":", "")):
             return self.ent(value)
-        return str(value)
+        return self.clock(value)
 
     # --------------------------------------------------------------- Aktionen
+    def _simple(self, step: Any) -> tuple[Any, list[tuple[str, str]]] | None:
+        """(Gruppierungsschlüssel, Ziele) für einfache Dienst-/Geräteaktionen, sonst None."""
+        if not isinstance(step, dict) or step.get("enabled") is False:
+            return None
+        service = step.get("action", step.get("service"))
+        is_device = "device_id" in step and "domain" in step and "type" in step
+        if not is_device and not (isinstance(service, str) and "." in service):
+            return None
+        items = self.target_items(step)
+        if not items:
+            return None
+        data = step.get("data") if isinstance(step.get("data"), dict) else {}
+        rest = {k: v for k, v in data.items() if k != "entity_id"}
+        if is_device:
+            rest.update({k: v for k, v in step.items() if k not in ("device_id", "entity_id", "domain", "enabled", "alias")})
+            rest["__domain"] = step.get("domain")
+        key = (service if not is_device else "device", repr(sorted(rest.items(), key=lambda kv: kv[0])), step.get("alias"))
+        return key, items
+
     def actions(self, steps: Any, depth: int = 0) -> list[Line]:
         lines: list[Line] = []
-        for step in as_list(steps):
-            lines.extend(self.action(step, depth))
+        steps = as_list(steps)
+        i = 0
+        while i < len(steps):
+            simple = self._simple(steps[i])
+            if simple is None:
+                lines.extend(self.action(steps[i], depth))
+                i += 1
+                continue
+            key, items = simple
+            j = i + 1
+            while j < len(steps):
+                nxt = self._simple(steps[j])
+                if nxt is None or nxt[0] != key:
+                    break
+                items = items + nxt[1]
+                j += 1
+            names = list(dict.fromkeys(name for name, _ in items))
+            outer, self._compact = self._compact, True
+            try:
+                text = self.simple_text(steps[i], self.phrase(items))
+            finally:
+                self._compact = outer
+            if not outer and len(names) > 3:
+                text += ": " + ", ".join(names)  # Kopf „12 Rollläden“, dahinter alle Namen
+            lines.append((depth, text))
+            i = j
         return lines
+
+    def simple_text(self, step: dict[str, Any], targets: str) -> str:
+        if "device_id" in step and "domain" in step and "type" in step and not isinstance(step.get("action", step.get("service")), str):
+            text = self.device_action(step, targets)
+            return f"{step['alias']}: {text}" if step.get("alias") else text
+        return self.service_call(str(step.get("action", step.get("service"))), step, targets)
+
+    def device_action(self, step: dict[str, Any], targets: str) -> str:
+        t = self.t
+        typ = str(step.get("type", "?"))
+        if typ in ("set_position", "set_cover_position"):
+            return self.position_text(targets, step.get("position"))
+        if t.has(f"da_{typ}"):
+            return t(f"da_{typ}", targets=targets, **{k: self.value(v) for k, v in step.items() if isinstance(k, str) and k not in ("targets",)})
+        return t("a_device_generic", type=humanize(typ), targets=targets)
+
+    def position_text(self, targets: str, position: Any) -> str:
+        t = self.t
+        if _is_number(position) and float(position) >= 100:
+            return t("a_cover_full_open", targets=targets)
+        if _is_number(position) and float(position) <= 0:
+            return t("a_cover_full_close", targets=targets)
+        return t("a_cover_position", targets=targets, position=self.value(position))
 
     def action(self, step: Any, depth: int = 0) -> list[Line]:
         t = self.t
@@ -358,7 +525,7 @@ class Explainer:
             names = ", ".join(str(k) for k in (step["variables"] or {}))
             return [(depth, t("a_variables", names=names) + suffix)]
         if "device_id" in step and "domain" in step:
-            return [(depth, t("a_device", type=step.get("type", "?"), device=self.targets(step) or f"`{step['device_id']}`") + suffix)]
+            return [(depth, self.simple_text(step, self.targets(step) or f"**{self.device_name(str(step['device_id']))}**") + suffix)]
         keys = ", ".join(k for k in step if k not in ("alias", "enabled"))
         return [(depth, t("a_generic", keys=keys) + suffix)]
 
@@ -367,13 +534,13 @@ class Explainer:
             return ""
         return self.t("a_timeout", duration=self.duration(step["timeout"]))
 
-    def service_call(self, service: str, step: dict[str, Any]) -> str:
+    def service_call(self, service: str, step: dict[str, Any], targets: str | None = None) -> str:
         t = self.t
         domain, _, name = service.partition(".")
         data = step.get("data") or {}
         if not isinstance(data, dict):
             data = {}
-        targets = self.targets(step)
+        targets = self.targets(step) if targets is None else targets
         alias = step.get("alias")
 
         def done(text: str) -> str:
@@ -411,6 +578,8 @@ class Explainer:
             return done(t("a_set_value", targets=targets, value=self.value(value)))
         if name == "select_option" and targets:
             return done(t("a_select_option", targets=targets, option=self.value(data.get("option"))))
+        if domain == "cover" and name == "set_cover_position":
+            return done(self.position_text(targets or "?", data.get("position")))
         if domain == "cover" and name == "open_cover":
             return done(t("a_cover_open", targets=targets or "?"))
         if domain == "cover" and name == "close_cover":
@@ -425,7 +594,11 @@ class Explainer:
         """Ein kompakter Satz: Wenn … (und …), dann …."""
         trig = [self.trigger(x) for x in get_triggers(config)]
         conds = [self.condition(x) for x in get_conditions(config)]
-        acts = [text for depth, text in self.actions(get_actions(config)) if depth == 0]
+        self._compact = True
+        try:
+            acts = [text for depth, text in self.actions(get_actions(config)) if depth == 0]
+        finally:
+            self._compact = False
         lang_de = self.t.language == "de"
         parts = []
         if trig:
@@ -439,6 +612,10 @@ class Explainer:
             prefix = "dann: " if lang_de else "then: "
             parts.append(prefix + act_text if trig else act_text[0].upper() + act_text[1:])
         return (", ".join(parts) + ".") if parts else ""
+
+
+def humanize(typ: str) -> str:
+    return str(typ).replace("_", " ")
 
 
 def _is_number(value: Any) -> bool:
