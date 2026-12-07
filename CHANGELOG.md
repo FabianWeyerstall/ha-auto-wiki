@@ -3,6 +3,14 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.6.0
+
+**Deutsch**
+- Einrichtungsassistent: Auf der Übersichtsseite erscheint beim ersten Mal eine kurze Karte mit Fragen: „Wer soll das Wiki später verstehen können?“ (Familie, Hinterbliebene, wer das Haus übernimmt, ich selbst), wer genau, wozu das System da ist und wer bei Problemen hilft. Die Antworten landen in „Idee und Vision“ und auf der Seite „Wenn etwas nicht geht“. „Später“ blendet die Karte aus, über den Knopf „Einrichtungsassistent“ auf der Übersicht lässt sie sich jederzeit wieder öffnen.
+
+**English**
+- Setup assistant: the overview page shows a short card the first time, asking "Who should be able to understand this wiki later?" (family, survivors, whoever takes over the house, myself), who exactly, what the system is for and who helps when something goes wrong. The answers go to "Idea and vision" and to the "When something stops working" page. "Later" hides the card; the "Setup assistant" button on the overview reopens it at any time.
+
 ## 0.5.1
 
 **Deutsch**

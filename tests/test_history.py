@@ -90,3 +90,24 @@ def test_glossary_page_carries_inline_terms():
     _, pages = render()
     terms = pages["glossary.md"].meta["terms"]
     assert any("Helfer" in t["words"] for t in terms) and all(t["text"] for t in terms)
+
+
+async def test_setup_assistant_writes_vision_and_contact(hass, tmp_path):
+    import pytest
+    from homeassistant.exceptions import HomeAssistantError
+
+    from .test_notes import _rebuilt
+
+    manager = await _rebuilt(hass, tmp_path)
+    await manager.async_setup_assistant(audience="survivors", who="Anna und Ben", idea="Das Haus soll sich selbst um Licht kümmern.", helper="Onkel Karl, 0151 123456")
+    big = (tmp_path / "wiki" / "overview" / "big-picture.md").read_text(encoding="utf-8")
+    assert "Hinterbliebene" in big and "Anna und Ben" in big and "Licht kümmern" in big
+    emergency = (tmp_path / "wiki" / "custom" / "wenn-etwas-nicht-geht.md").read_text(encoding="utf-8")
+    assert "Onkel Karl" in emergency and "Hier eintragen: Name und Telefonnummer" not in emergency
+    assert manager.hist["setup"] == "done"
+    await manager.async_rebuild()
+    assert "Anna und Ben" in (tmp_path / "wiki" / "overview" / "big-picture.md").read_text(encoding="utf-8")  # bleibt erhalten
+    with pytest.raises(HomeAssistantError):
+        await manager.async_setup_assistant(audience="xyz")
+    await manager.async_setup_assistant(audience="me", skip=True)
+    assert manager.hist["setup"] == "skipped"
