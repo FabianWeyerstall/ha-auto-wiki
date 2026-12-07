@@ -76,6 +76,14 @@ Der lokale, regelbasierte Text ist immer die Basis. Zusätzlich kann eine KI pro
 - **Export:** Im Panel oben auf das Download-Symbol (ZIP, nochmals geschwärzt) oder Dienst `ha_auto_wiki.export` (legt die Datei unter `/config/ha_auto_wiki_exports/` ab, die letzten 5 bleiben).
 - **Änderungsverlauf:** Seite „Technik › Änderungsverlauf“, nur Seitentitel und Zeitpunkt, kein Inhalt.
 
+## Kopie außerhalb von Home Assistant
+
+Unter „Konfigurieren“ kannst du einen **Ordner für eine Kopie** angeben, z. B. `/share/wiki-kopie` oder eine eingebundene Netzwerkfreigabe wie `/media/nas`. Auto Wiki legt dort einmal pro Woche eine ZIP-Datei des Wikis ab (nochmals geschwärzt, die letzten 8 bleiben). Oben im Panel steht, wann die letzte Kopie entstand, und eine Warnung, wenn sie fehlschlug. Sofort erzeugen: Dienst `ha_auto_wiki.backup_now`. Ohne Eintrag passiert nichts, es gibt keinen Cloud-Zwang.
+
+## Lesezugang für alle Benutzer
+
+Standardmäßig sehen nur Administratoren das Wiki. Mit der Option **„Alle Benutzer dürfen das Wiki lesen“** erscheint es in der Seitenleiste jedes Benutzers, zum Beispiel für Partner oder Hinterbliebene mit normalem Konto. Sie können nur lesen: ohne technische Details, YAML und „Ohne Label“-Liste, ohne Bearbeiten, Export und Einrichtungsassistent. Die Dienste bleiben Administratoren vorbehalten.
+
 ## Mit Claude arbeiten
 
 Claude kann das Wiki lesen, durchsuchen, ergänzen und eigene Seiten anlegen. Dafür braucht er nur Zugriff auf Home Assistant.

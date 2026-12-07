@@ -3,6 +3,16 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.8.0
+
+**Deutsch**
+- Kopie außerhalb von Home Assistant: in den Optionen einen Ordner angeben (z. B. NAS-Freigabe). Wöchentlich entsteht dort eine geschwärzte ZIP-Kopie (die letzten 8 bleiben). Das Panel zeigt das Datum der letzten Kopie oder eine Warnung. Dienst `ha_auto_wiki.backup_now` für sofort.
+- Lesezugang: neue Option „Alle Benutzer dürfen das Wiki lesen“ (standardmäßig aus). Nicht-Administratoren sehen das Wiki nur lesend, ohne technische Details, YAML und Bearbeiten.
+
+**English**
+- Copy outside Home Assistant: set a folder in the options (e.g. a NAS share). A redacted ZIP copy is written there weekly (the last 8 are kept). The panel shows the date of the last copy or a warning. Service `ha_auto_wiki.backup_now` for immediate.
+- Read access: new option "Let all users read the wiki" (off by default). Non-administrators see the wiki read-only, without technical details, YAML and editing.
+
 ## 0.7.0
 
 **Deutsch**

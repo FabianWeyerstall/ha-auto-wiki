@@ -246,3 +246,63 @@ def test_same_named_yaml_automations_get_separate_pages():
 
     paths = [p.path for p in MarkdownRenderer(snap).render() if p.kind == "automation"]
     assert len(paths) == len(set(paths))
+
+
+async def test_read_access_for_non_admins_is_opt_in_and_strips_technical_parts(hass, tmp_path):
+    from unittest.mock import MagicMock
+
+    from custom_components.ha_auto_wiki import ws_get_data
+
+    from .test_notes import _rebuilt
+
+    manager = await _rebuilt(hass, tmp_path)
+
+    def call(is_admin: bool):
+        conn = MagicMock()
+        conn.user.is_admin = is_admin
+        ws_get_data(hass, conn, {"id": 1, "type": "ha_auto_wiki/data"})
+        return conn
+
+    admin = call(True).send_result.call_args[0][1]
+    assert admin["is_admin"] and any("```yaml" in p["text"] for p in admin["pages"])
+
+    manager.read_access = False
+    conn = call(False)
+    assert conn.send_error.called and not conn.send_result.called
+
+    manager.read_access = True
+    data = call(False).send_result.call_args[0][1]
+    assert data["is_admin"] is False and data["unlabeled"] == [] and data["pages"]
+    assert not any("```yaml" in p["text"] or "## Technische Details" in p["text"] for p in data["pages"])
+    assert not any(p["path"].startswith("technical/") for p in data["pages"])
+
+
+async def test_backup_copy_outside_ha_weekly_and_on_demand(hass, tmp_path):
+    import pytest
+    from homeassistant.exceptions import HomeAssistantError
+
+    from .test_notes import _rebuilt
+
+    manager = await _rebuilt(hass, tmp_path)
+    target = tmp_path / "nas"
+    with pytest.raises(HomeAssistantError):
+        await manager.async_backup(force=True)  # nicht eingerichtet
+    manager.backup_dir = str(target)
+    path = await manager.async_backup()
+    assert path and (target / path.rsplit("/", 1)[1]).is_file()
+    assert await manager.async_backup() is None  # frisch: nicht erneut
+    manager.hist["backup"]["ts"] = "2000-01-01T10:00+00:00"
+    assert await manager.async_backup() is not None  # fällig
+    manager.backup_dir = "/proc/nicht-beschreibbar/x"
+    with pytest.raises(HomeAssistantError):
+        await manager.async_backup(force=True)
+    assert manager.hist["backup"]["error"]
+
+
+def test_backup_dir_validation():
+    from custom_components.ha_auto_wiki.config_flow import _validate
+
+    assert _validate({"output_dir": "wiki", "backup_dir": "/share/kopie"}) == {}
+    assert _validate({"output_dir": "wiki", "backup_dir": "kopie"}) == {"backup_dir": "invalid_backup_dir"}
+    assert _validate({"output_dir": "wiki", "backup_dir": "/share/../etc"}) == {"backup_dir": "invalid_backup_dir"}
+    assert _validate({"output_dir": "wiki"}) == {}
