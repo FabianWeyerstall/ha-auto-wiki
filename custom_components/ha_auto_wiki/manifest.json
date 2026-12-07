@@ -1,7 +1,7 @@
 {
   "domain": "ha_auto_wiki",
   "name": "Auto Wiki",
-  "after_dependencies": ["automation", "script", "lovelace"],
+  "after_dependencies": ["ai_task", "automation", "lovelace", "mcp_server", "script"],
   "codeowners": ["@FabianWeyerstall"],
   "config_flow": true,
   "dependencies": ["http", "frontend", "panel_custom", "websocket_api"],

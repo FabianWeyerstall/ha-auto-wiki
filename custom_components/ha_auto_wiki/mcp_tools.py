@@ -1,0 +1,119 @@
+"""Werkzeuge für MCP-Clients (über Home Assistants MCP-Server).
+
+Der Nutzer wählt in der Integration „Model Context Protocol Server“ die API „Auto Wiki“
+zusätzlich aus. Danach kann sein KI-Client Seiten suchen, lesen und Erklärungen speichern.
+Es wird nichts nach außen gesendet: Der Client holt sich die Seiten selbst.
+"""
+
+from __future__ import annotations
+
+from typing import Any, TYPE_CHECKING
+
+import voluptuous as vol
+
+from homeassistant.exceptions import HomeAssistantError
+from homeassistant.helpers import llm
+from homeassistant.util.json import JsonObjectType
+
+from .ai import SYSTEM_PROMPT
+from .const import DOMAIN
+
+if TYPE_CHECKING:
+    from . import WikiManager
+
+API_ID = DOMAIN
+MAX_PAGE_CHARS = 12000
+MAX_SAVE_CHARS = 4000
+
+
+def _manager(hass: Any) -> WikiManager:
+    managers = list(hass.data.get(DOMAIN, {}).values())
+    managers = [m for m in managers if hasattr(m, "pages")]
+    if not managers:
+        raise HomeAssistantError("Auto Wiki is not set up")
+    return managers[0]
+
+
+class SearchTool(llm.Tool):
+    name = "wiki_search"
+    description = "Search the Home Assistant wiki (automations, scripts, dashboards, projects) by words. Returns paths and titles."
+    parameters = vol.Schema({vol.Required("query"): str, vol.Optional("kind"): vol.In(["automation", "script", "dashboard", "project", "area", "integration"])})
+
+    async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
+        manager = _manager(hass)
+        terms = [t for t in str(tool_input.tool_args["query"]).lower().split() if t]
+        kind = tool_input.tool_args.get("kind")
+        hits = []
+        for page in manager.pages:
+            if kind and page.kind != kind:
+                continue
+            haystack = f"{page.title} {page.text}".lower()
+            if terms and all(t in haystack for t in terms):
+                hits.append({"path": page.path, "title": page.title, "kind": page.kind})
+        return {"results": hits[:20], "total": len(hits)}
+
+
+class GetPageTool(llm.Tool):
+    name = "wiki_get_page"
+    description = "Read one wiki page (locally generated, secrets already removed) and its current AI explanation, if any."
+    parameters = vol.Schema({vol.Required("path"): str})
+
+    async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
+        manager = _manager(hass)
+        path = str(tool_input.tool_args["path"])
+        page = next((p for p in manager.pages if p.path == path), None)
+        if page is None:
+            raise HomeAssistantError(f"Unknown wiki page: {path}")
+        return {
+            "path": page.path,
+            "title": page.title,
+            "kind": page.kind,
+            "text": page.text[:MAX_PAGE_CHARS],
+            "ai_explanation": manager.current_explanation(path),
+            "needs_explanation": manager.needs_explanation(path),
+        }
+
+
+class PendingTool(llm.Tool):
+    name = "wiki_pending_explanations"
+    description = "List automations and scripts that have no current AI explanation yet (new or changed since the last one)."
+    parameters = vol.Schema({vol.Optional("limit", default=10): vol.All(int, vol.Range(min=1, max=50))})
+
+    async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
+        manager = _manager(hass)
+        pending = manager.pending_explanations()
+        limit = int(tool_input.tool_args.get("limit", 10))
+        return {"pending": [{"path": p, "title": t} for p, t in pending[:limit]], "total": len(pending)}
+
+
+class SaveExplanationTool(llm.Tool):
+    name = "wiki_save_explanation"
+    description = (
+        "Save a short plain-language explanation for one automation or script page. "
+        "It is shown on that page, clearly marked as AI-generated. Do not include secrets."
+    )
+    parameters = vol.Schema({
+        vol.Required("path"): str,
+        vol.Required("text"): vol.All(str, vol.Length(min=10, max=MAX_SAVE_CHARS)),
+        vol.Optional("model"): vol.All(str, vol.Length(max=60)),
+    })
+
+    async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
+        manager = _manager(hass)
+        args = tool_input.tool_args
+        await manager.async_save_explanation(str(args["path"]), str(args["text"]), str(args.get("model") or "MCP"))
+        return {"saved": True, "path": args["path"]}
+
+
+class WikiLLMApi(llm.API):
+    """Die LLM-API „Auto Wiki“."""
+
+    async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
+        language = "de" if (llm_context.language or "").startswith("de") else "en"
+        prompt = (
+            "Tools for the Auto Wiki of this Home Assistant installation. Workflow: call wiki_pending_explanations, "
+            "read each page with wiki_get_page, write an explanation and store it with wiki_save_explanation. "
+            f"Style guide for explanations: {SYSTEM_PROMPT[language]}"
+        )
+        return llm.APIInstance(api=self, api_prompt=prompt, llm_context=llm_context,
+                               tools=[SearchTool(), GetPageTool(), PendingTool(), SaveExplanationTool()])

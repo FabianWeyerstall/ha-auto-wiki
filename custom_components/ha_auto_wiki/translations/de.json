@@ -16,17 +16,19 @@
       },
       "ai": {
         "title": "KI-Erklärungen",
-        "description": "Zusätzlich zum lokalen Text kann eine KI pro Automation/Skript eine kurze Erklärung schreiben. Dafür werden Name, Konfiguration und der lokale Text an den Anbieter gesendet, Passwörter, Webhook-IDs und Werte aus secrets.yaml werden vorher entfernt. Mit einem lokalen Modell (z. B. Ollama, OpenAI-kompatibel) verlassen die Daten dein Netzwerk nicht. Ergebnisse werden zwischengespeichert und nur bei Änderungen neu erzeugt. Im Wiki sind sie als KI-generiert gekennzeichnet.",
+        "description": "Zusätzlich zum lokalen Text kann eine KI pro Automation/Skript eine kurze Erklärung schreiben. Dafür werden Name, Konfiguration und der lokale Text an den Anbieter gesendet, Passwörter, Webhook-IDs und Werte aus secrets.yaml werden vorher entfernt. Mit einem lokalen Modell (z. B. Ollama, OpenAI-kompatibel) verlassen die Daten dein Netzwerk nicht. Ergebnisse werden zwischengespeichert und nur bei Änderungen neu erzeugt. Im Wiki sind sie als KI-generiert gekennzeichnet. Anbieter MCP: Von hier wird nichts gesendet. In der Integration „Model Context Protocol Server“ zusätzlich die API „Auto Wiki“ auswählen; der KI-Assistent kann dann Seiten lesen und Erklärungen speichern.",
         "data": {
           "ai_provider": "Anbieter",
           "ai_api_key": "API-Schlüssel",
           "ai_model": "Modell (leer = Standard)",
           "ai_base_url": "Server-Adresse (leer = Standard)",
-          "ai_max_per_run": "Maximal neue Erklärungen pro Lauf"
+          "ai_max_per_run": "Maximal neue Erklärungen pro Lauf",
+          "ai_task_entity": "AI-Task-Entität (leer = Standard)"
         },
         "data_description": {
           "ai_api_key": "Nur für Anthropic nötig. Bei lokalen Modellen leer lassen.",
-          "ai_base_url": "Anthropic: leer lassen. Lokales Modell z. B. http://localhost:11434/v1"
+          "ai_base_url": "Anthropic: leer lassen. Lokales Modell z. B. http://localhost:11434/v1",
+          "ai_task_entity": "Nur für „Home-Assistant-KI“."
         }
       }
     },
@@ -53,17 +55,19 @@
       },
       "ai": {
         "title": "KI-Erklärungen",
-        "description": "Zusätzlich zum lokalen Text kann eine KI pro Automation/Skript eine kurze Erklärung schreiben. Dafür werden Name, Konfiguration und der lokale Text an den Anbieter gesendet, Passwörter, Webhook-IDs und Werte aus secrets.yaml werden vorher entfernt. Mit einem lokalen Modell (z. B. Ollama, OpenAI-kompatibel) verlassen die Daten dein Netzwerk nicht. Ergebnisse werden zwischengespeichert und nur bei Änderungen neu erzeugt. Im Wiki sind sie als KI-generiert gekennzeichnet.",
+        "description": "Zusätzlich zum lokalen Text kann eine KI pro Automation/Skript eine kurze Erklärung schreiben. Dafür werden Name, Konfiguration und der lokale Text an den Anbieter gesendet, Passwörter, Webhook-IDs und Werte aus secrets.yaml werden vorher entfernt. Mit einem lokalen Modell (z. B. Ollama, OpenAI-kompatibel) verlassen die Daten dein Netzwerk nicht. Ergebnisse werden zwischengespeichert und nur bei Änderungen neu erzeugt. Im Wiki sind sie als KI-generiert gekennzeichnet. Anbieter MCP: Von hier wird nichts gesendet. In der Integration „Model Context Protocol Server“ zusätzlich die API „Auto Wiki“ auswählen; der KI-Assistent kann dann Seiten lesen und Erklärungen speichern.",
         "data": {
           "ai_provider": "Anbieter",
           "ai_api_key": "API-Schlüssel",
           "ai_model": "Modell (leer = Standard)",
           "ai_base_url": "Server-Adresse (leer = Standard)",
-          "ai_max_per_run": "Maximal neue Erklärungen pro Lauf"
+          "ai_max_per_run": "Maximal neue Erklärungen pro Lauf",
+          "ai_task_entity": "AI-Task-Entität (leer = Standard)"
         },
         "data_description": {
           "ai_api_key": "Nur für Anthropic nötig. Bei lokalen Modellen leer lassen.",
-          "ai_base_url": "Anthropic: leer lassen. Lokales Modell z. B. http://localhost:11434/v1"
+          "ai_base_url": "Anthropic: leer lassen. Lokales Modell z. B. http://localhost:11434/v1",
+          "ai_task_entity": "Nur für „Home-Assistant-KI“."
         }
       }
     },
@@ -83,7 +87,9 @@
     "ai_provider": {
       "options": {
         "anthropic": "Anthropic (Claude, eigener API-Schlüssel)",
-        "openai_compatible": "Lokales/OpenAI-kompatibles Modell (z. B. Ollama)"
+        "openai_compatible": "Lokales/OpenAI-kompatibles Modell (z. B. Ollama)",
+        "mcp": "MCP: dein KI-Assistent schreibt die Erklärungen (kein API-Schlüssel nötig)",
+        "ai_task": "Home-Assistant-KI (AI Task)"
       }
     }
   },

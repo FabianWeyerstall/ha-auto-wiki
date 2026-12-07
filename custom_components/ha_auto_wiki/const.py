@@ -13,6 +13,7 @@ CONF_AI_API_KEY = "ai_api_key"
 CONF_AI_MODEL = "ai_model"
 CONF_AI_BASE_URL = "ai_base_url"
 CONF_AI_MAX = "ai_max_per_run"
+CONF_AI_TASK_ENTITY = "ai_task_entity"
 
 DEFAULT_OUTPUT_DIR = "wiki"
 DEFAULT_LANGUAGE = "de"

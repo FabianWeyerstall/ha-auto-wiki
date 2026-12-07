@@ -10,6 +10,8 @@ from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResu
 from homeassistant.core import callback
 from homeassistant.helpers.selector import (
     BooleanSelector,
+    EntitySelector,
+    EntitySelectorConfig,
     NumberSelector,
     NumberSelectorConfig,
     SelectSelector,
@@ -20,7 +22,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .ai import DEFAULT_MAX_PER_RUN, PROVIDER_ANTHROPIC, PROVIDER_OPENAI, PROVIDERS
+from .ai import DEFAULT_MAX_PER_RUN, PROVIDER_AI_TASK, PROVIDER_ANTHROPIC, PROVIDER_MCP, PROVIDER_OPENAI, PROVIDERS
 from .const import (
     CONF_AI_API_KEY,
     CONF_AI_BASE_URL,
@@ -28,6 +30,7 @@ from .const import (
     CONF_AI_MAX,
     CONF_AI_MODEL,
     CONF_AI_PROVIDER,
+    CONF_AI_TASK_ENTITY,
     CONF_LANGUAGE,
     CONF_OUTPUT_DIR,
     CONF_PANEL,
@@ -57,8 +60,11 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
 def _ai_schema(defaults: dict[str, Any]) -> vol.Schema:
     return vol.Schema(
         {
-            vol.Required(CONF_AI_PROVIDER, default=defaults.get(CONF_AI_PROVIDER, PROVIDER_ANTHROPIC)): SelectSelector(
+            vol.Required(CONF_AI_PROVIDER, default=defaults.get(CONF_AI_PROVIDER, PROVIDER_MCP)): SelectSelector(
                 SelectSelectorConfig(options=list(PROVIDERS), mode=SelectSelectorMode.DROPDOWN, translation_key="ai_provider")
+            ),
+            vol.Optional(CONF_AI_TASK_ENTITY, description={"suggested_value": defaults.get(CONF_AI_TASK_ENTITY) or None}): EntitySelector(
+                EntitySelectorConfig(domain="ai_task")
             ),
             vol.Optional(CONF_AI_API_KEY, default=defaults.get(CONF_AI_API_KEY, "")): TextSelector(
                 TextSelectorConfig(type=TextSelectorType.PASSWORD)
