@@ -3,6 +3,16 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.3.2
+
+**Deutsch**
+- Überblick: installierte Add-ons (Home Assistant OS/Supervised) werden unter „Zusatzprogramme“ aufgelistet und gehen in die KI-Fakten ein. Ohne Supervisor steht ein Hinweis.
+- Ansicht anpassen: Abschnitte lassen sich auch auf Touch-Geräten über den Griff ⠿ umsortieren (zusätzlich zu ‹ ›).
+
+**English**
+- Overview: installed add-ons (Home Assistant OS/Supervised) are listed under "Add-ons" and feed the AI facts. A note is shown without Supervisor.
+- Customise view: sections can be reordered on touch devices via the ⠿ handle (in addition to ‹ ›).
+
 ## 0.3.1
 
 **Deutsch**

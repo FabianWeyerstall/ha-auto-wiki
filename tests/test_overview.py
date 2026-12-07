@@ -145,3 +145,15 @@ def test_unlabeled_items_listed_with_suggestion_and_hint():
     assert garraum["suggestion"] == "BBQ" and garraum["label_exists"] and garraum["basis"] == "entities"
     text = pages["overview/topics.md"].text
     assert "## Ohne Label" in text and "Vorschlag: Label „BBQ“" in text and "(/config/labels/dashboard)" in text
+
+
+def test_addons_listed_in_big_picture_when_detected():
+    from custom_components.ha_auto_wiki.model import DeviceInfo
+
+    snap = snapshot()
+    snap.devices["a1"] = DeviceInfo("a1", "Mosquitto broker", None, "Home Assistant Community Add-ons", "Home Assistant Add-on", ["hassio"])
+    pages = {p.path: p for p in MarkdownRenderer(snap).render()}
+    text = pages["overview/big-picture.md"].text
+    assert "Mosquitto broker" in text and "Add-ons" in text or "Zusatzprogramme" in text
+    other = {p.path: p for p in MarkdownRenderer(snapshot()).render()}["overview/big-picture.md"].text
+    assert "Mosquitto broker" not in other

@@ -771,6 +771,7 @@ const STYLE = `
   .viewbar p { margin:0 0 8px; font-size:13px; color:var(--secondary-text-color); }
   .vlist { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
   .vitem { display:inline-flex; align-items:center; gap:2px; cursor:grab; }
+  .vgrip { cursor:grab; touch-action:none; padding:0 6px; color:var(--secondary-text-color); font-size:16px; line-height:28px; user-select:none; }
   .vmove { width:24px; height:28px; border:none; background:transparent; color:var(--secondary-text-color); cursor:pointer; font-size:16px; }
   .vmove:hover { color:var(--primary-color); }
   .pe-l { display:block; margin:10px 0; font-size:13px; color:var(--secondary-text-color); }
@@ -1179,6 +1180,23 @@ class HaAutoWikiPanel extends Base {
       }
       const id = chip.dataset.sec;
       this._setKindPrefs(page.kind, { hidden: kp.hidden.includes(id) ? kp.hidden.filter((x) => x !== id) : [...kp.hidden, id] });
+    });
+    // Touch/Stift: Ziehen am Griff (HTML5-Drag&Drop funktioniert auf Touch-Geräten nicht)
+    on("#viewbar", "pointerdown", (e) => {
+      const g = e.target.closest(".vgrip");
+      if (!g || e.pointerType === "mouse") return;
+      this._touchSec = g.closest(".vitem").dataset.sec;
+      g.setPointerCapture?.(e.pointerId);
+    });
+    on("#viewbar", "pointerup", (e) => {
+      const id = this._touchSec;
+      this._touchSec = null;
+      const page = this._byPath.get(this._current);
+      if (!id || !page) return;
+      const over = this.shadowRoot.elementFromPoint(e.clientX, e.clientY)?.closest?.(".vitem");
+      if (!over || over.dataset.sec === id) return;
+      const kp = kindPrefs(this._prefs, page.kind);
+      this._setKindPrefs(page.kind, { order: moveBefore(applyOrder(this._viewIds || [], kp.order), id, over.dataset.sec) });
     });
     on("#viewbar", "dragstart", (e) => {
       const it = e.target.closest(".vitem");
@@ -1631,6 +1649,7 @@ class HaAutoWikiPanel extends Base {
     bar.innerHTML = `<p>${esc(this.t("view_hint"))} ${esc(this.t("view_kind_hint"))}</p><div class="vlist">${movable
       .map(
         (x) => `<span class="vitem" draggable="true" data-sec="${esc(x.id)}">
+          <span class="vgrip" aria-hidden="true">⠿</span>
           <button class="vmove" data-move="-1" title="${esc(this.t("move_left"))}" aria-label="${esc(this.t("move_left"))}">‹</button>
           <button class="vchip" data-sec="${esc(x.id)}" aria-pressed="${!kp.hidden.includes(x.id)}">${esc(x.title)}</button>
           <button class="vmove" data-move="1" title="${esc(this.t("move_right"))}" aria-label="${esc(this.t("move_right"))}">›</button></span>`
