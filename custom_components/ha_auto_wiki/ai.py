@@ -226,6 +226,11 @@ class AiCache:
             return entry
         return None
 
+    def get_any(self, path: str) -> dict[str, Any] | None:
+        """Letzte gespeicherte Erklärung, auch wenn sich die Automation seither geändert hat (dann „veraltet“)."""
+        entry = self.entries.get(path)
+        return entry if entry and entry.get("text") else None
+
     def failed_recently(self, path: str, digest: str, now: float) -> bool:
         entry = self.entries.get(path) or {}
         return entry.get("failed_hash") == digest and float(entry.get("failed_until", 0)) > now

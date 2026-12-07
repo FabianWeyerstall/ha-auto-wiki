@@ -322,3 +322,40 @@ async def test_big_picture_explanation_via_service(hass: HomeAssistant, tmp_path
     text = (tmp_path / "wiki" / "overview" / "big-picture.md").read_text(encoding="utf-8")
     assert "## KI-Erklärung" in text and "Dieses Zuhause schaltet Licht" in text
     assert aioclient_mock.call_count == 0
+
+
+async def test_explanations_and_notes_survive_rebuild_and_reload(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
+    await _setup(hass, tmp_path, ai_enabled=True, ai_provider="mcp")
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    await _call(hass, "wiki_save_explanation", {"path": "automations/hook.md", "text": "**Idee:** bleibt erhalten.", "model": "Claude"})
+    await _settle(hass)
+    page = tmp_path / "wiki" / "automations" / "hook.md"
+    assert "bleibt erhalten" in page.read_text(encoding="utf-8")
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    assert "bleibt erhalten" in page.read_text(encoding="utf-8")
+    # Neustart: Konfigurationseintrag neu laden
+    entry = hass.config_entries.async_entries(DOMAIN)[0]
+    assert await hass.config_entries.async_reload(entry.entry_id)
+    await hass.async_block_till_done()
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    assert "bleibt erhalten" in page.read_text(encoding="utf-8")
+
+
+async def test_changed_automation_keeps_old_explanation_marked_outdated(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
+    await _setup(hass, tmp_path, ai_enabled=True, ai_provider="mcp")
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    await _call(hass, "wiki_save_explanation", {"path": "automations/hook.md", "text": "**Idee:** alt aber da.", "model": "Claude"})
+    await _settle(hass)
+    manager = next(iter(hass.data[DOMAIN].values()))
+    for entry in manager.ai_cache.entries.values():
+        entry["hash"] = "geaendert"  # Konfiguration hat sich geändert
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    text = (tmp_path / "wiki" / "automations" / "hook.md").read_text(encoding="utf-8")
+    assert "alt aber da." in text and "veraltet" in text
+    pending = await _call(hass, "wiki_pending_explanations", {})
+    assert "automations/hook.md" in [p["path"] for p in pending["pending"]]
