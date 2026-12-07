@@ -129,6 +129,9 @@ def save_note_file(base_dir: str, rel: str, section: str, text: str, mode: str, 
     marker_and_text = target.read_text(encoding="utf-8")
     page_text = marker_and_text.split("\n", 1)[1] if "\n" in marker_and_text else ""
     clean = Redactor(secrets).redact(text).replace(GENERATED_MARKER, "")
+    if section == "vision":
+        # Eine eigene „## “-Überschrift würde den Abschnitt abschneiden: auf „### “ senken.
+        clean = re.sub(r"(?m)^##(?!#)[ \t]", "### ", clean)
     if mode == "append":
         existing = current_section(page_text, section)
         if existing == placeholder:
@@ -236,6 +239,7 @@ class WriteResult:
     removed: int = 0
     scrubbed: int = 0
     orphaned: list[str] = field(default_factory=list)
+    skipped_cleanup: int = 0
     pages: dict[str, str] = field(default_factory=dict)
 
 
@@ -315,7 +319,14 @@ def write_pages(
 
     # Verwaiste, früher erzeugte Seiten aufräumen.
     wanted = {str(Path(rel)) for rel in pages}
-    for path in base.rglob("*.md"):
+    existing = [p for p in base.rglob("*.md") if _is_generated(p) and not str(p.relative_to(base)).startswith(ORPHAN_DIR + os.sep)]
+    stale = [p for p in existing if str(p.relative_to(base)) not in wanted]
+    if len(stale) > 5 and len(stale) * 3 > len(existing):
+        # Auffällig viele Seiten würden verschwinden (z. B. unvollständiger Start): nichts verwaisen oder löschen.
+        _LOGGER.warning("%s von %s Seiten wären entfallen, das sieht nach einem unvollständigen Lauf aus: nichts wird entfernt", len(stale), len(existing))
+        result.skipped_cleanup = len(stale)
+        stale = []
+    for path in base.rglob("*.md") if stale else []:
         rel = str(path.relative_to(base))
         if rel in wanted or rel.startswith(ORPHAN_DIR + os.sep) or not _is_generated(path):
             continue

@@ -121,12 +121,14 @@ def _scan_line(line: str) -> tuple[str, bool]:
 @dataclass
 class Redactor:
     secret_values: set[str] = field(default_factory=set)
+    _forms: list[str] | None = field(default=None, init=False, repr=False, compare=False)
 
     def _known(self, text: str) -> str:
         # Kurze, einfache Werte (home, 1883, admin) würden überall im Text Wörter und Zahlen zerstören: sie werden nur
         # in empfindlichem Zusammenhang (Schlüsselname, URL-Zugangsdaten …) geschwärzt, nicht blind ersetzt.
-        forms = sorted({f for s in self.secret_values if is_blind_safe(s) for f in secret_variants(s)}, key=len, reverse=True)
-        for form in forms:
+        if self._forms is None:
+            self._forms = sorted({f for s in self.secret_values if is_blind_safe(s) for f in secret_variants(s)}, key=len, reverse=True)
+        for form in self._forms:
             if form in text:
                 text = text.replace(form, REDACTED)
         return text

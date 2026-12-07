@@ -3,6 +3,22 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.6.2
+
+**Deutsch**
+- Schutz vor unvollständigen Läufen: Würden auf einmal auffällig viele Seiten entfallen (mehr als ein Drittel, mindestens 6), wird nichts verwaist oder gelöscht, nur ins Log geschrieben.
+- Wurde beim Speichern einer Notiz oder eigenen Seite etwas als Geheimnis durch *** ersetzt, sagt das Panel jetzt, wie viele Stellen.
+- „Idee und Vision“: Eigene `##`-Überschriften darin werden zu `###`, damit der Abschnitt nicht abgeschnitten wird.
+- Ausgabeordner darf nicht in `www`, `.storage`, `custom_components`, `deps`, `backups` oder `tts` liegen (`www` ist ohne Anmeldung erreichbar).
+- Gleichnamige YAML-Automationen ohne `id` überschreiben sich nicht mehr, die Notfallseite wird nicht doppelt angelegt, externe Links im Panel nur noch `http(s)` und `mailto`, Schwärzen ist schneller (Varianten werden einmal berechnet).
+
+**English**
+- Protection against incomplete runs: if suddenly many pages would disappear (more than a third, at least 6), nothing is orphaned or deleted, only logged.
+- If something was replaced by *** as a possible secret while saving a note or custom page, the panel now says how many places.
+- "Idea and vision": your own `##` headings inside it become `###` so the section is not cut off.
+- The output folder must not be inside `www`, `.storage`, `custom_components`, `deps`, `backups` or `tts` (`www` is reachable without login).
+- Same-named YAML automations without `id` no longer overwrite each other, the emergency page is not created twice, external links in the panel only allow `http(s)` and `mailto`, redaction is faster (variants computed once).
+
 ## 0.6.1
 
 **Deutsch**

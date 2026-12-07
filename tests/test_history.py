@@ -209,3 +209,40 @@ async def test_services_require_admin(hass, hass_admin_user, hass_read_only_user
             await hass.services.async_call(DOMAIN, name, data, blocking=True, context=Context(user_id=hass_read_only_user.id), return_response=name == "search")
     await hass.services.async_call(DOMAIN, "export", {}, blocking=True, context=Context(user_id=hass_admin_user.id))
     await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)  # ohne Benutzer (Automation) erlaubt
+
+
+def test_mass_disappearance_keeps_pages(tmp_path):
+    from custom_components.ha_auto_wiki.storage import write_pages
+
+    base = str(tmp_path)
+    write_pages(base, {f"p{i}.md": _page(f"Notiz {i}") for i in range(10)}, PH, VPH)
+    result = write_pages(base, {"p0.md": _page("Notiz 0")}, PH, VPH)  # 9 von 10 weg: unvollständiger Lauf
+    assert result.skipped_cleanup == 9 and result.removed == 0 and not (tmp_path / "_verwaist").exists()
+    assert (tmp_path / "p5.md").exists()
+
+
+def test_vision_heading_is_demoted_and_output_dir_protected(tmp_path):
+    import pytest
+
+    from custom_components.ha_auto_wiki import resolve_output_dir
+    from custom_components.ha_auto_wiki.const import GENERATED_MARKER
+    from custom_components.ha_auto_wiki.storage import save_note_file
+
+    (tmp_path / "a.md").write_text(f"{GENERATED_MARKER}\n{_page()}", encoding="utf-8")
+    save_note_file(str(tmp_path), "a.md", "vision", "Idee\n\n## Ziele\n\nMehr", "replace", "", VPH[0], set())
+    assert "### Ziele" in (tmp_path / "a.md").read_text(encoding="utf-8") and "\n## Inhalt" in (tmp_path / "a.md").read_text(encoding="utf-8")
+    for bad in ("www/wiki", "www", ".storage/x", "custom_components/w"):
+        with pytest.raises(ValueError):
+            resolve_output_dir(str(tmp_path), bad)
+    assert resolve_output_dir(str(tmp_path), "wiki").name == "wiki"
+
+
+def test_same_named_yaml_automations_get_separate_pages():
+    snap = snapshot()
+    clone = type(snap.automations[0])(**{**snap.automations[0].__dict__, "key": "", "config": {"alias": "Gleich"}})
+    clone2 = type(snap.automations[0])(**{**snap.automations[0].__dict__, "key": "", "config": {"alias": "Gleich"}})
+    snap.automations += [clone, clone2]
+    from custom_components.ha_auto_wiki.renderer_markdown import MarkdownRenderer
+
+    paths = [p.path for p in MarkdownRenderer(snap).render() if p.kind == "automation"]
+    assert len(paths) == len(set(paths))

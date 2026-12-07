@@ -20,7 +20,7 @@ const UI = {
     glossary: "Glossar",
     custom: "Eigene Seiten", k_page: "Eigene Seite",
     export: "Wiki als ZIP exportieren", setup_title: "Einrichtungsassistent", setup_intro: "Drei kurze Fragen, damit das Wiki auch später jemand versteht. Du kannst alles später ändern.", setup_q_who: "Wer soll das Wiki später verstehen können?", setup_q_names: "Wer genau? (optional, z. B. Namen)", setup_q_idea: "Wozu ist das System da? (optional, in eigenen Worten)", setup_q_helper: "Wer hilft bei Problemen? (Name und Telefonnummer, optional)", setup_labels_hint: "Tipp: Am meisten hilft es später, wenn Automationen und Geräte in Home Assistant Labels und Bereiche haben. Siehe unten „So bleibt das Wiki verständlich“.", setup_save: "Speichern", setup_later: "Später",
-    setup_aud_family: "Meine Familie", setup_aud_survivors: "Hinterbliebene, falls mir etwas passiert", setup_aud_successor: "Wer das Haus später übernimmt", setup_aud_me: "Ich selbst, in einem Jahr", gl_more: "Im Glossar nachlesen", note_check_title: "Notiz prüfen?", note_check_text: "Diese Seite hat sich am {ts} geändert, nach deiner letzten Notiz. Stimmt die Notiz noch?", note_check_ok: "Notiz passt noch", cp_preview: "Vorschau", cp_new: "Neue Seite", cp_edit: "Seite bearbeiten", cp_hint: "Für Wissen, das nirgends automatisch erfasst wird: Eigenheiten, Zugangswege, Anleitungen. Schreibe in Markdown. Verweise auf andere Wiki-Seiten schreibst du als [[Titel]]. Passwörter bitte nicht eintragen, sie werden beim Speichern geschwärzt, soweit erkennbar.",
+    setup_aud_family: "Meine Familie", setup_aud_survivors: "Hinterbliebene, falls mir etwas passiert", setup_aud_successor: "Wer das Haus später übernimmt", setup_aud_me: "Ich selbst, in einem Jahr", redacted_note: "{n} Stelle(n) wurden als mögliches Geheimnis (Passwort, Token …) durch *** ersetzt. Bitte prüfen, ob dabei ein normaler Text getroffen wurde.", gl_more: "Im Glossar nachlesen", note_check_title: "Notiz prüfen?", note_check_text: "Diese Seite hat sich am {ts} geändert, nach deiner letzten Notiz. Stimmt die Notiz noch?", note_check_ok: "Notiz passt noch", cp_preview: "Vorschau", cp_new: "Neue Seite", cp_edit: "Seite bearbeiten", cp_hint: "Für Wissen, das nirgends automatisch erfasst wird: Eigenheiten, Zugangswege, Anleitungen. Schreibe in Markdown. Verweise auf andere Wiki-Seiten schreibst du als [[Titel]]. Passwörter bitte nicht eintragen, sie werden beim Speichern geschwärzt, soweit erkennbar.",
     cp_title_label: "Titel", cp_category: "Kategorie (optional)", cp_labels: "Themen-Labels, durch Komma getrennt (optional)", cp_text: "Text (Markdown)",
     cp_save: "Speichern", cp_cancel: "Abbrechen", cp_delete: "Seite löschen", cp_delete_confirm: "Wirklich löschen? Das lässt sich nicht rückgängig machen.",
     cp_title_missing: "Bitte einen Titel eingeben.", cp_none: "Noch keine eigenen Seiten.",
@@ -100,7 +100,7 @@ const UI = {
     glossary: "Glossary",
     custom: "Custom pages", k_page: "Custom page",
     export: "Export wiki as ZIP", setup_title: "Setup assistant", setup_intro: "Three short questions so that someone can still understand the wiki later. You can change everything afterwards.", setup_q_who: "Who should be able to understand this wiki later?", setup_q_names: "Who exactly? (optional, e.g. names)", setup_q_idea: "What is the system for? (optional, in your own words)", setup_q_helper: "Who helps when something goes wrong? (name and phone number, optional)", setup_labels_hint: "Tip: it helps most if automations and devices in Home Assistant have labels and areas. See \"How to keep the wiki understandable\" below.", setup_save: "Save", setup_later: "Later",
-    setup_aud_family: "My family", setup_aud_survivors: "My survivors, in case something happens to me", setup_aud_successor: "Whoever takes over the house later", setup_aud_me: "Myself, a year from now", gl_more: "Read more in the glossary", note_check_title: "Check your note?", note_check_text: "This page changed on {ts}, after your last note. Is the note still correct?", note_check_ok: "Note is still correct", cp_preview: "Preview", cp_new: "New page", cp_edit: "Edit page", cp_hint: "For knowledge that is not captured automatically: quirks, access routes, how-tos. Write Markdown. Link to other wiki pages with [[Title]]. Please do not enter passwords; they are redacted on save where recognisable.",
+    setup_aud_family: "My family", setup_aud_survivors: "My survivors, in case something happens to me", setup_aud_successor: "Whoever takes over the house later", setup_aud_me: "Myself, a year from now", redacted_note: "{n} place(s) were replaced by *** as a possible secret (password, token …). Please check whether normal text was affected.", gl_more: "Read more in the glossary", note_check_title: "Check your note?", note_check_text: "This page changed on {ts}, after your last note. Is the note still correct?", note_check_ok: "Note is still correct", cp_preview: "Preview", cp_new: "New page", cp_edit: "Edit page", cp_hint: "For knowledge that is not captured automatically: quirks, access routes, how-tos. Write Markdown. Link to other wiki pages with [[Title]]. Please do not enter passwords; they are redacted on save where recognisable.",
     cp_title_label: "Title", cp_category: "Category (optional)", cp_labels: "Topic labels, comma separated (optional)", cp_text: "Text (Markdown)",
     cp_save: "Save", cp_cancel: "Cancel", cp_delete: "Delete page", cp_delete_confirm: "Really delete? This cannot be undone.",
     cp_title_missing: "Please enter a title.", cp_none: "No custom pages yet.",
@@ -1520,7 +1520,7 @@ class HaAutoWikiPanel extends Base {
     }
     const target = resolvePath(from, href);
     if (target) this._open(target);
-    else window.open(href, "_blank", "noopener");
+    else if (/^(https?:|mailto:)/i.test(href)) window.open(href, "_blank", "noopener");
   }
 
   // ------------------------------------------------------------ Übersicht
@@ -1601,6 +1601,7 @@ class HaAutoWikiPanel extends Base {
       const page = this._byPath.get(path);
       if (page) page.text = result.text;
       this._edit = null;
+      this._flash = result.redacted ? this.t("redacted_note").replace("{n}", result.redacted) : "";
     } catch (err) {
       this._edit.busy = false;
       this._edit.error = String(err?.message || err?.code || err);
@@ -1725,6 +1726,7 @@ class HaAutoWikiPanel extends Base {
       const base = { category: e.category.trim(), labels, text: e.text, title: e.title.trim() };
       const res = await this._hass.callWS(e.mode === "new" ? { type: "ha_auto_wiki/page_create", ...base } : { type: "ha_auto_wiki/page_update", path: e.path, ...base });
       this._pageEdit = null;
+      this._flash = res.redacted ? this.t("redacted_note").replace("{n}", res.redacted) : "";
       await this._load();
       this._open(res.path);
     } catch (err) {
@@ -1926,8 +1928,11 @@ class HaAutoWikiPanel extends Base {
     box.style.display = box.innerHTML ? "flex" : "none";
     const d = this._data || {};
     const chk = page && page.meta && page.meta.note_check;
+    const flash = this._flash;
+    this._flash = "";
     const showSetup = page && page.path === HOME_PAGE && (this._setupOpen || !d.setup);
     this.$("#banner").innerHTML =
+      (flash ? `<ha-alert alert-type="warning">${esc(flash)}</ha-alert>` : "") +
       (showSetup ? this._setupHtml() : "") +
       (d.error ? `<ha-alert alert-type="error" title="${esc(this.t("error"))}">${esc(d.error)}</ha-alert>` : "") +
       (chk
