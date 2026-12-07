@@ -13,7 +13,7 @@ from .dashboards import DashboardAnalyzer, DashboardInfo, Match, dashboard_label
 from .explain import Explainer, get_actions, get_conditions, get_triggers, short_template
 from .i18n import Translator
 from .model import ScriptLike, Snapshot
-from .quirks import collect_entities, scan_quirks
+from .quirks import collect_entities, collect_refs, scan_quirks
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -25,6 +25,27 @@ def slugify(text: str) -> str:
     text = unicodedata.normalize("NFKD", text).encode("ascii", "ignore").decode()
     text = re.sub(r"[^a-zA-Z0-9]+", "-", text).strip("-").lower()
     return text or "x"
+
+
+def service_domains(node: Any) -> set[str]:
+    """Alle Dienst-Domains (light, notify, tts, …) in einer Aktionsliste."""
+    found: set[str] = set()
+    if isinstance(node, dict):
+        for key in ("action", "service"):
+            val = node.get(key)
+            if isinstance(val, str) and "." in val:
+                found.add(val.split(".", 1)[0])
+        for val in node.values():
+            found |= service_domains(val)
+    elif isinstance(node, list):
+        for val in node:
+            found |= service_domains(val)
+    return found
+
+
+def natural(text: str) -> list[Any]:
+    """„Rollladen 2“ vor „Rollladen 10“."""
+    return [int(p) if p.isdigit() else p.lower() for p in re.split(r"(\d+)", text)]
 
 
 def md_escape(text: Any) -> str:
@@ -49,13 +70,25 @@ class Analyzed:
     quirks: list[str]
     summary: str
     errors: list[str] = field(default_factory=list)
+    affected: list[tuple[str, str | None, str]] = field(default_factory=list)  # (Name, Bereich, Domain)
+    purpose: list[str] = field(default_factory=list)
+
+    def with_purpose(self, renderer: "MarkdownRenderer", errors: list[str]) -> "Analyzed":
+        self.purpose = renderer._guard(errors, "purpose", renderer.derive_purpose, self.item, self.affected) or []
+        return self
 
 
 class MarkdownRenderer:
     def __init__(self, snapshot: Snapshot) -> None:
         self.s = snapshot
         self.t = Translator(snapshot.language)
-        self.ex = Explainer(self.t, snapshot.name)
+        self.ex = Explainer(
+            self.t,
+            snapshot.name,
+            device_fn=snapshot.device_name,
+            area_fn=snapshot.area_name,
+            registry_fn=snapshot.entity_for_registry_id,
+        )
         self.dash = DashboardAnalyzer(self.t, snapshot.name)
         self.pages: list[Page] = []
 
@@ -93,7 +126,7 @@ class MarkdownRenderer:
             f"| {t('table_name')} | {t('table_entity')} | {t('table_area')} | {t('table_integration')} |",
             "|---|---|---|---|",
         ]
-        for eid in sorted(entity_ids):
+        for eid in sorted(entity_ids, key=lambda e: natural(self.s.info(e).name)):
             info = self.s.info(eid)
             rows.append(f"| {md_escape(info.name)} | `{eid}` | {md_escape(info.area or '—')} | {md_escape(info.integration or '—')} |")
         return rows
@@ -128,11 +161,84 @@ class MarkdownRenderer:
             item=item,
             path=self.item_path(item),
             title=str(title),
-            entities=collect_entities(cfg),
+            entities=self.all_entities(cfg),
             quirks=quirks,
             summary=self._guard(errors, "summary", self.ex.summary, cfg) or "",
             errors=errors,
-        )
+            affected=self._guard(errors, "affected", self.affected_items, cfg) or [],
+        ).with_purpose(self, errors)
+
+    def all_entities(self, cfg: Any) -> set[str]:
+        """Entitäten inkl. der über Registry-IDs referenzierten (Geräte-Aktionen)."""
+        entities = collect_entities(cfg)
+        regs, _ = collect_refs(cfg)
+        entities.update(eid for r in regs if (eid := self.s.entity_for_registry_id(r)))
+        return entities
+
+    def affected_items(self, cfg: dict[str, Any]) -> list[tuple[str, str | None, str]]:
+        """Was die Aktionen ansteuern: (Name, Bereich, Domain)."""
+        actions = get_actions(cfg)
+        ents = self.all_entities(actions)
+        _, devs = collect_refs(actions)
+        items: list[tuple[str, str | None, str]] = []
+        covered: set[str] = set()
+        for eid in sorted(ents):
+            info = self.s.info(eid)
+            if info.device_id:
+                covered.add(info.device_id)
+            area = info.area or (self.s.devices[info.device_id].area if info.device_id in self.s.devices else None)
+            items.append((info.name, area, info.domain))
+        for dev_id in sorted(devs - covered):
+            dev = self.s.devices.get(dev_id)
+            items.append((dev.name if dev else self.t("unknown_device"), dev.area if dev else None, "device"))
+        return items
+
+    def derive_purpose(self, item: ScriptLike, affected: list[tuple[str, str | None, str]]) -> list[str]:
+        """Deterministischer Zweck-Satz aus Aktionen, Auslösern, Bereichen und Labels."""
+        t, cfg = self.t, item.config
+        sentences: list[str] = []
+        services = service_domains(get_actions(cfg))
+        by_domain: dict[str, list[str]] = defaultdict(list)
+        for name, _, domain in affected:
+            by_domain[domain].append(name)
+        control = []
+        for domain, names in by_domain.items():
+            if domain in ("script", "scene", "device", "notify", "automation"):
+                continue
+            noun = t(f"noun_{domain}")
+            control.append(f"**{names[0]}**" if len(names) == 1 else f"{len(names)} {noun if not noun.startswith('noun_') else t('noun_default')}")
+        scripts = [f"**{n}**" for n in by_domain.get("script", [])]
+        if control:
+            sentences.append(t("purpose_controls", what=self.ex.join(control[:3], "and")))
+        if {"notify", "persistent_notification"} & services:
+            sentences.append(t("purpose_notifies"))
+        if "tts" in services:
+            sentences.append(t("purpose_speaks"))
+        if scripts:
+            sentences.append(t("purpose_scripts", what=self.ex.join(scripts[:3], "and")))
+        if not sentences:
+            steps = len(get_actions(cfg))
+            if steps:
+                sentences.append(t("purpose_generic", n=steps))
+        sentences = [". ".join(sentences)] if sentences else []
+        platforms = {str(tr.get("trigger", tr.get("platform"))) for tr in get_triggers(cfg) if isinstance(tr, dict)}
+        trig_text = self.ex.join([self.ex.trigger(x) for x in get_triggers(cfg)[:2]], "or")
+        if item.kind == "script" or not platforms:
+            sentences.append(t("purpose_when_manual"))
+        elif platforms <= {"sun", "time", "time_pattern", "calendar"}:
+            sentences.append(t("purpose_when_time", when=trig_text))
+        elif platforms <= {"homeassistant"}:
+            sentences.append(t("purpose_when_start"))
+        elif platforms & {"event", "webhook", "tag", "mqtt", "conversation"} and not platforms & {"state", "numeric_state", "device", "zone"}:
+            sentences.append(t("purpose_when_event", when=trig_text))
+        else:
+            sentences.append(t("purpose_when_state", when=trig_text))
+        rooms = sorted({area for _, area, _ in affected if area})
+        if rooms:
+            sentences.append(t("purpose_where", where=", ".join(rooms[:4]) + (" …" if len(rooms) > 4 else "")))
+        if item.labels:
+            sentences.append(t("purpose_project", labels=", ".join(item.labels)))
+        return [s if s.endswith((".", "…")) else s + "." for s in sentences if s]
 
     @staticmethod
     def _guard(errors: list[str], part: str, fn: Any, *args: Any) -> Any:
@@ -221,18 +327,25 @@ class MarkdownRenderer:
             body += [t("render_error", part=", ".join(e.split(":")[0] for e in a.errors), error=md_escape(a.errors[0]).replace("`", "'")[:200]), ""]
         body += [f"## {t('purpose')}", ""]
         desc = (cfg.get("description") or "").strip()
-        body += [desc if desc else t("no_description"), ""]
+        if desc:
+            body += [desc, ""]
+        if a.purpose:
+            body += [" ".join(a.purpose), ""]
+            if not desc:
+                body += [t("purpose_derived"), ""]
+        elif not desc:
+            body += [t("no_description"), ""]
         if a.summary:
             body += [f"## {t('in_short')}", "", a.summary, ""]
 
         if item.kind == "automation":
             trig = get_triggers(cfg)
-            body += [f"## {t('triggers')}", ""]
+            body += [f"## {t('when_section')}", ""]
             body += [f"- {self._each(a.errors, 'trigger', self.ex.trigger, x)}" for x in trig] or [t("none")]
             body.append("")
             conds = get_conditions(cfg)
             if conds:
-                body += [f"## {t('conditions')}", ""]
+                body += [f"_{t('only_if')}_", ""]
                 body += [f"- {self._each(a.errors, 'condition', self.ex.condition, x)}" for x in conds]
                 body.append("")
         elif cfg.get("fields"):
@@ -244,9 +357,19 @@ class MarkdownRenderer:
                 body.append(f"- `{name}` ({md_escape(label)}){extra}")
             body.append("")
 
-        body += [f"## {t('actions')}", ""]
+        body += [f"## {t('what_section')}", ""]
         steps = self._guard(a.errors, "actions", lambda: self.ex.actions(get_actions(cfg))) or []
         body += self.bullet_lines(steps) or [t("none")]
+        body.append("")
+
+        body += [f"## {t('affects')}", ""]
+        by_area: dict[str, list[str]] = defaultdict(list)
+        for name, area, _ in a.affected:
+            by_area[area or t("no_area")].append(name)
+        for area in sorted(by_area, key=lambda x: (x == t("no_area"), x)):
+            body.append(f"- **{area}:** {', '.join(sorted(set(by_area[area]), key=natural))}")
+        if not by_area:
+            body.append(t("affects_none"))
         body.append("")
 
         body += [f"## {t('quirks')}", ""]

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import hashlib
+
 from custom_components.ha_auto_wiki.model import (
     Dashboard,
     DeviceInfo,
@@ -242,11 +244,45 @@ def home_dashboard() -> Dashboard:
     )
 
 
+COVER_ROOMS = ["Wohnzimmer", "Küche", "Schlafzimmer", "Bad", "Büro"]
+
+
+def rollladen():
+    """Rollläden wie in einer echten Installation: Geräte-Aktionen mit Registry-IDs und Geräte-IDs."""
+    ents, devs, regs, actions = {}, {}, {}, []
+    for i in range(12):
+        room = COVER_ROOMS[i % len(COVER_ROOMS)]
+        eid = f"cover.rollladen_{i}"
+        reg_id = hashlib.md5(f"reg{i}".encode()).hexdigest()  # 32 Hex-Zeichen wie in HA
+        dev_id = hashlib.md5(f"dev{i}".encode()).hexdigest()
+        ents[eid] = EntityInfo(eid, f"Rollladen {room} {i}", room, f"Rollladen {room} {i}", "shelly", ["Rolladen"], reg_id, dev_id)
+        devs[dev_id] = DeviceInfo(dev_id, f"Rollladen {room} {i}", room, "Shelly", "2.5", ["shelly"])
+        regs[reg_id] = eid
+        actions.append({"type": "set_position", "device_id": dev_id, "entity_id": reg_id, "domain": "cover", "position": 100})
+    auto = ScriptLike(
+        kind="automation",
+        key="1700000000099",
+        entity_id="automation.urlaub_alle_fenster_oeffnen",
+        labels=["Rolladen"],
+        state="off",
+        config={
+            "id": "1700000000099",
+            "alias": "1. Urlaub Alle Fenster öffnen bei Sonnenaufgang",
+            "description": "",
+            "triggers": [{"trigger": "sun", "event": "sunrise", "offset": "01:00:00"}],
+            "actions": actions,
+        },
+    )
+    return ents, devs, regs, auto
+
+
 def snapshot(language: str = "de") -> Snapshot:
+    roll_ents, roll_devs, roll_regs, roll_auto = rollladen()
     return Snapshot(
         language=language,
-        entities=entities(),
-        devices={
+        entities={**entities(), **roll_ents},
+        registry_ids=roll_regs,
+        devices={**roll_devs,
             "dev_grill": DeviceInfo("dev_grill", "Grillthermometer", "Terrasse", "Espressif", "ESP32", ["esphome"]),
             "dev_flur": DeviceInfo("dev_flur", "Bewegungsmelder Flur", "Flur", "Aqara", "RTCGQ11LM", ["zha"]),
         },
@@ -256,8 +292,8 @@ def snapshot(language: str = "de") -> Snapshot:
             "zha": IntegrationInfo("zha", "Zigbee Home Automation", ["SkyConnect"]),
         },
         areas=["Terrasse", "Wohnzimmer", "Flur", "Küche", "Garage"],
-        labels=["BBQ", "Urlaub"],
-        automations=bbq_automations() + other_automations(),
+        labels=["BBQ", "Urlaub", "Rolladen"],
+        automations=bbq_automations() + other_automations() + [roll_auto],
         scripts=scripts(),
         dashboards=[bbq_dashboard(), home_dashboard()],
         generated_at="2026-12-07 07:00",

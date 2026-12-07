@@ -33,11 +33,11 @@ def test_quirks_garraum_waechter():
     garraum = next(a for a in bbq_automations() if a.key == "1700000000001")
     quirks = scan_quirks(garraum.config, T, name)
     joined = "\n".join(quirks)
-    assert quirks[0].startswith("Verlängerungs-Logik (restart)")
-    assert "Multi-Trigger-Steuerung" in joined and "zu_heiss, zu_kalt, offline" in joined
-    assert "Fallunterscheidung: Enthält 2 Verzweigung(en)" in joined
+    assert quirks[0].startswith("Startet bei erneutem Auslösen neu (Modus „restart“)")
+    assert "Mehrere Auslöser" in joined and "zu_heiss, zu_kalt, offline" in joined
+    assert "an 2 Stelle(n)" in joined
     assert "Warten auf Bedingung" in joined
-    assert "Mindestdauer" in joined
+    assert "eine Weile anhalten" in joined
     assert "Jinja2" in joined
     assert "Fehlertolerant" in joined
 
@@ -53,7 +53,7 @@ def test_quirks_helpers_and_disabled_state():
 
 def test_queued_mode_with_max_in_english():
     quirks = scan_quirks({"mode": "queued", "max": 5, "actions": []}, Translator("en"), name)
-    assert quirks[0] == "Queued: simultaneous triggers are processed one after another (at most 5)."
+    assert quirks[0] == "Queues up (mode “queued”): several triggers are handled one after another (at most 5)."
 
 
 def test_dashboard_structure():

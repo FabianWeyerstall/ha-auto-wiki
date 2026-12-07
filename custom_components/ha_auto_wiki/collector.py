@@ -56,6 +56,7 @@ async def async_collect(hass: HomeAssistant, language: str) -> Snapshot:
         generated_at=dt_util.now().strftime("%Y-%m-%d %H:%M"),
         areas=sorted(a.name for a in area_reg.async_list_areas()),
         labels=sorted(lbl.name for lbl in label_reg.async_list_labels()),
+        area_names={a.id: a.name for a in area_reg.async_list_areas()},
     )
 
     def area_name(area_id: str | None) -> str | None:
@@ -89,7 +90,10 @@ async def async_collect(hass: HomeAssistant, language: str) -> Snapshot:
             device=device.name if device else None,
             integration=entry.platform,
             labels=_label_names(entry.labels, label_reg),
+            registry_id=entry.id,
+            device_id=entry.device_id,
         )
+        snapshot.registry_ids[entry.id] = entry.entity_id
     for state in hass.states.async_all():
         if state.entity_id not in snapshot.entities:
             snapshot.entities[state.entity_id] = EntityInfo(

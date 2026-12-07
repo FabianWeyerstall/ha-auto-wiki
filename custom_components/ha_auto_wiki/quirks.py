@@ -163,3 +163,23 @@ def scan_quirks(
     if scripts:
         quirks.append(t("quirk_scripts", names=", ".join(f"{name_fn(s)} (`{s}`)" for s in scripts)))
     return quirks
+
+
+HEX_ID_RE = re.compile(r"^[0-9a-f]{32}$")
+
+
+def collect_refs(node: Any, registry_ids: set[str] | None = None, device_ids: set[str] | None = None) -> tuple[set[str], set[str]]:
+    """Registry-IDs (Geräte-Aktionen) und Geräte-IDs, die in einer Konfiguration vorkommen."""
+    registry_ids = set() if registry_ids is None else registry_ids
+    device_ids = set() if device_ids is None else device_ids
+    if isinstance(node, dict):
+        for key, val in node.items():
+            if key == "entity_id":
+                registry_ids.update(v for v in as_list(val) if isinstance(v, str) and HEX_ID_RE.match(v))
+            elif key == "device_id":
+                device_ids.update(v for v in as_list(val) if isinstance(v, str))
+            collect_refs(val, registry_ids, device_ids)
+    elif isinstance(node, list):
+        for item in node:
+            collect_refs(item, registry_ids, device_ids)
+    return registry_ids, device_ids
