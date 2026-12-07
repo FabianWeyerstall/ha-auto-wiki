@@ -3,6 +3,16 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.5.1
+
+**Deutsch**
+- Glossar im Text: Fachwörter (Entität, Helfer, Auslöser, Template, Label …) sind beim ersten Vorkommen auf jeder Seite gepunktet unterstrichen. Antippen zeigt die Erklärung aus dem Glossar mit Link zum ganzen Glossar.
+- „Notiz prüfen?“: Hat sich eine Seite geändert, nachdem du deine Notiz gespeichert oder bestätigt hast, erscheint oben ein Hinweis mit „Notiz passt noch“. Notizen, die vor diesem Update schon da waren, gelten ab dem ersten Lauf als aktuell. Neue KI-Erklärungen zählen ebenfalls als Änderung der Seite.
+
+**English**
+- Glossary in the text: technical terms (entity, helper, trigger, template, label …) are dotted-underlined at their first occurrence on each page. Tapping shows the explanation from the glossary with a link to the full glossary.
+- "Check your note?": if a page changed after you saved or confirmed your note, a notice with "Note is still correct" appears at the top. Notes that existed before this update count as current from the first run. New AI explanations also count as a page change.
+
 ## 0.5.0
 
 **Deutsch**

@@ -19,7 +19,7 @@ const UI = {
     overview: "Zusammenhänge",
     glossary: "Glossar",
     custom: "Eigene Seiten", k_page: "Eigene Seite",
-    export: "Wiki als ZIP exportieren", cp_preview: "Vorschau", cp_new: "Neue Seite", cp_edit: "Seite bearbeiten", cp_hint: "Für Wissen, das nirgends automatisch erfasst wird: Eigenheiten, Zugangswege, Anleitungen. Schreibe in Markdown. Verweise auf andere Wiki-Seiten schreibst du als [[Titel]]. Passwörter bitte nicht eintragen, sie werden beim Speichern geschwärzt, soweit erkennbar.",
+    export: "Wiki als ZIP exportieren", gl_more: "Im Glossar nachlesen", note_check_title: "Notiz prüfen?", note_check_text: "Diese Seite hat sich am {ts} geändert, nach deiner letzten Notiz. Stimmt die Notiz noch?", note_check_ok: "Notiz passt noch", cp_preview: "Vorschau", cp_new: "Neue Seite", cp_edit: "Seite bearbeiten", cp_hint: "Für Wissen, das nirgends automatisch erfasst wird: Eigenheiten, Zugangswege, Anleitungen. Schreibe in Markdown. Verweise auf andere Wiki-Seiten schreibst du als [[Titel]]. Passwörter bitte nicht eintragen, sie werden beim Speichern geschwärzt, soweit erkennbar.",
     cp_title_label: "Titel", cp_category: "Kategorie (optional)", cp_labels: "Themen-Labels, durch Komma getrennt (optional)", cp_text: "Text (Markdown)",
     cp_save: "Speichern", cp_cancel: "Abbrechen", cp_delete: "Seite löschen", cp_delete_confirm: "Wirklich löschen? Das lässt sich nicht rückgängig machen.",
     cp_title_missing: "Bitte einen Titel eingeben.", cp_none: "Noch keine eigenen Seiten.",
@@ -98,7 +98,7 @@ const UI = {
     overview: "How it fits together",
     glossary: "Glossary",
     custom: "Custom pages", k_page: "Custom page",
-    export: "Export wiki as ZIP", cp_preview: "Preview", cp_new: "New page", cp_edit: "Edit page", cp_hint: "For knowledge that is not captured automatically: quirks, access routes, how-tos. Write Markdown. Link to other wiki pages with [[Title]]. Please do not enter passwords; they are redacted on save where recognisable.",
+    export: "Export wiki as ZIP", gl_more: "Read more in the glossary", note_check_title: "Check your note?", note_check_text: "This page changed on {ts}, after your last note. Is the note still correct?", note_check_ok: "Note is still correct", cp_preview: "Preview", cp_new: "New page", cp_edit: "Edit page", cp_hint: "For knowledge that is not captured automatically: quirks, access routes, how-tos. Write Markdown. Link to other wiki pages with [[Title]]. Please do not enter passwords; they are redacted on save where recognisable.",
     cp_title_label: "Title", cp_category: "Category (optional)", cp_labels: "Topic labels, comma separated (optional)", cp_text: "Text (Markdown)",
     cp_save: "Save", cp_cancel: "Cancel", cp_delete: "Delete page", cp_delete_confirm: "Really delete? This cannot be undone.",
     cp_title_missing: "Please enter a title.", cp_none: "No custom pages yet.",
@@ -776,6 +776,10 @@ const STYLE = `
   .vmove:hover { color:var(--primary-color); }
   .pe-l { display:block; margin:10px 0; font-size:13px; color:var(--secondary-text-color); }
   .pe-in { display:block; width:100%; height:40px; margin-top:4px; padding:0 10px; border:1px solid var(--divider-color); border-radius:8px; background:var(--card-background-color); color:var(--primary-text-color); font:inherit; font-size:15px; }
+  .pagecard { position:relative; }
+  .gl { border-bottom:1px dotted var(--primary-color); cursor:help; }
+  #glpop { position:absolute; z-index:5; max-width:300px; padding:10px 14px; background:var(--card-background-color); border:1px solid var(--divider-color); border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,.2); font-size:14px; }
+  #glpop p { margin:4px 0 6px; }
   .pe-preview { min-height:120px; padding:8px 14px; border:1px dashed var(--divider-color); border-radius:8px; margin-top:4px; }
   .pageeditor textarea.note { width:100%; margin-top:4px; }
   .btn.danger { color:var(--error-color, #db4437); border-color:var(--error-color, #db4437); }
@@ -951,6 +955,67 @@ const STYLE = `
 
 const Base = typeof HTMLElement !== "undefined" ? HTMLElement : class {};
 
+// Fachwörter: erste Fundstelle je Begriff im Fließtext wird antippbar (Erklärung aus dem Glossar).
+function glossaryWords(terms) {
+  const out = [];
+  for (const t of terms || []) for (const w of t.words || []) if (w.length > 2) out.push({ word: w, key: t.key, text: t.text });
+  return out.sort((a, b) => b.word.length - a.word.length);
+}
+function glossaryPattern(word) {
+  const esc2 = word.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp("(?<![\\p{L}\\p{N}-])(" + esc2 + "\\p{L}{0,3})(?![\\p{L}\\p{N}-])", "iu");
+}
+const GL_SKIP = "A,CODE,PRE,H1,H2,H3,H4,H5,H6,SUMMARY,BUTTON,SCRIPT,STYLE,HA-ALERT,SELECT,TEXTAREA,INPUT,.gl,.chips,.flow";
+function glossarize(root, terms) {
+  const words = glossaryWords(terms);
+  if (!root || !words.length) return 0;
+  const used = new Set();
+  const doc = root.ownerDocument;
+  const skip = GL_SKIP.split(",");
+  const walker = doc.createTreeWalker(root, 4 /* SHOW_TEXT */, {
+    acceptNode(n) {
+      for (let el = n.parentElement; el && el !== root; el = el.parentElement) {
+        if (skip.some((sel) => (sel.startsWith(".") ? el.classList.contains(sel.slice(1)) : el.tagName === sel))) return 2;
+      }
+      return 1;
+    },
+  });
+  const nodes = [];
+  while (walker.nextNode()) nodes.push(walker.currentNode);
+  let count = 0;
+  for (const node of nodes) {
+    let text = node.nodeValue;
+    const frag = doc.createDocumentFragment();
+    let changed = false;
+    for (;;) {
+      let best = null;
+      for (const w of words) {
+        if (used.has(w.key)) continue;
+        const m = glossaryPattern(w.word).exec(text);
+        if (m && (!best || m.index < best.m.index)) best = { m, w };
+      }
+      if (!best) break;
+      const { m, w } = best;
+      used.add(w.key);
+      frag.appendChild(doc.createTextNode(text.slice(0, m.index)));
+      const span = doc.createElement("span");
+      span.className = "gl";
+      span.tabIndex = 0;
+      span.dataset.gl = w.key;
+      span.textContent = m[1];
+      frag.appendChild(span);
+      text = text.slice(m.index + m[1].length);
+      changed = true;
+      count++;
+    }
+    if (changed) {
+      frag.appendChild(doc.createTextNode(text));
+      node.parentNode.replaceChild(frag, node);
+    }
+  }
+  return count;
+}
+
 function previewHtml(text) {
   return renderMarkdown(String(text).replace(/\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g, (m, a, b) => "**" + (b || a) + "**"));
 }
@@ -1121,7 +1186,7 @@ class HaAutoWikiPanel extends Base {
               <div class="tocsel" id="tocsel" hidden></div>
               <div class="viewbar" id="viewbar" hidden></div>
               <div class="banner" id="banner"></div>
-              <ha-card class="pagecard"><div class="actions" id="actions"></div><article id="page"></article></ha-card>
+              <ha-card class="pagecard"><div class="actions" id="actions"></div><article id="page"></article><div id="glpop" hidden role="dialog"></div></ha-card>
               <div class="meta" id="meta"></div>
             </div>
           </div>
@@ -1173,6 +1238,19 @@ class HaAutoWikiPanel extends Base {
     });
     on("#rebuild", "click", () => this._rebuild());
     on("#export", "click", () => this._export());
+    on("#banner", "click", async (e) => {
+      const b = e.target.closest("[data-noteok]");
+      if (!b) return;
+      b.disabled = true;
+      try {
+        await this._hass.callWS({ type: "ha_auto_wiki/note_ok", path: b.dataset.noteok });
+        const pg = this._byPath.get(b.dataset.noteok);
+        if (pg && pg.meta) delete pg.meta.note_check;
+        this._renderPage();
+      } catch (err) {
+        b.disabled = false;
+      }
+    });
     on("#page", "click", (e) => {
       const a = e.target.closest("a.chip-s[data-anchor]");
       if (a) this._scrollTo("#page", a.dataset.anchor);
@@ -1186,6 +1264,18 @@ class HaAutoWikiPanel extends Base {
       } else if (e.target.closest("[data-pe-delete]")) this._deletePage();
     });
     on("#page", "input", (e) => this._pageEditInput(e.target));
+    on("#page", "click", (e) => {
+      const g = e.target.closest("span.gl");
+      if (g) this._showGlossary(g);
+      else if (!e.target.closest("#glpop")) this._hideGlossaryPop();
+    });
+    on("#page", "keydown", (e) => {
+      const g = e.target.closest && e.target.closest("span.gl");
+      if (g && (e.key === "Enter" || e.key === " ")) {
+        e.preventDefault();
+        this._showGlossary(g);
+      }
+    });
     on("#viewbar", "click", (e) => {
       const page = this._byPath.get(this._current);
       if (!page) return;
@@ -1801,6 +1891,8 @@ class HaAutoWikiPanel extends Base {
     const html = editing ? rawHtml : decoratePage(rawHtml, page, (k) => this.t(k), kp.hidden, kp.order);
     this.$("#page").innerHTML = html;
     this._renderLocalGraph(page);
+    if (!editing && page && page.kind !== "glossary") glossarize(this.$("#page"), this._glossaryTerms());
+    this._hideGlossaryPop();
     const secs = editing ? [] : sectionToc(this.$("#page").innerHTML);
     this._renderToc(secs.filter((x) => !x.hidden));
     this._renderViewbar(page, secs);
@@ -1814,11 +1906,44 @@ class HaAutoWikiPanel extends Base {
     box.innerHTML = this._edit && page && this._edit.path === page.path ? "" : buttons;
     box.style.display = box.innerHTML ? "flex" : "none";
     const d = this._data || {};
-    this.$("#banner").innerHTML = d.error ? `<ha-alert alert-type="error" title="${esc(this.t("error"))}">${esc(d.error)}</ha-alert>` : "";
+    const chk = page && page.meta && page.meta.note_check;
+    this.$("#banner").innerHTML =
+      (d.error ? `<ha-alert alert-type="error" title="${esc(this.t("error"))}">${esc(d.error)}</ha-alert>` : "") +
+      (chk
+        ? `<ha-alert alert-type="warning" title="${esc(this.t("note_check_title"))}">${esc(this.t("note_check_text").replace("{ts}", chk))}
+            <div class="actions"><button class="btn" data-noteok="${esc(page.path)}">${esc(this.t("note_check_ok"))}</button></div></ha-alert>`
+        : "");
     const bits = [];
     if (d.generated_at) bits.push(`${this.t("generated")}: ${d.generated_at}`);
     if (d.version) bits.push(`Auto Wiki v${d.version}`);
     this.$("#meta").textContent = bits.join(" · ");
+  }
+
+  _glossaryTerms() {
+    const g = this._byPath && this._byPath.get("glossary.md");
+    return (g && g.meta && g.meta.terms) || [];
+  }
+
+  _hideGlossaryPop() {
+    const pop = this.$("#glpop");
+    if (pop) pop.hidden = true;
+  }
+
+  _showGlossary(span) {
+    const pop = this.$("#glpop");
+    const term = this._glossaryTerms().find((x) => x.key === span.dataset.gl);
+    if (!pop || !term) return;
+    if (!pop.hidden && pop.dataset.key === term.key) {
+      pop.hidden = true;
+      return;
+    }
+    pop.dataset.key = term.key;
+    pop.innerHTML = `<strong>${esc(span.textContent)}</strong><p>${esc(term.text)}</p><a href="#" data-href="glossary.md">${esc(this.t("gl_more"))}</a>`;
+    pop.hidden = false;
+    const host = this.$(".pagecard").getBoundingClientRect();
+    const r = span.getBoundingClientRect();
+    pop.style.top = `${Math.round(r.bottom - host.top + 6)}px`;
+    pop.style.left = `${Math.max(0, Math.min(Math.round(r.left - host.left), host.width - 300))}px`;
   }
 
   _renderToc(items) {
@@ -2245,5 +2370,5 @@ if (typeof customElements !== "undefined") {
   customElements.define("ha-auto-wiki-panel", HaAutoWikiPanel);
 }
 if (typeof module !== "undefined") {
-  module.exports = { previewHtml, buildTree, applyOrder, moveSection, moveBefore, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
+  module.exports = { glossarize, previewHtml, buildTree, applyOrder, moveSection, moveBefore, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
 }
