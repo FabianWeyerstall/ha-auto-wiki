@@ -11,6 +11,8 @@ Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2
 - Handy: Suche oben fest, ☰ öffnet den Seitenbaum, „Auf dieser Seite“ als Auswahlfeld, Kacheln untereinander.
 - Nicht zuordenbare IDs stehen nur noch auf der Seite „Technik › Nicht zugeordnet“ (mit Verweis, wo sie vorkommen).
 - Themenseiten zeigen einen kleinen Verbindungs-Graphen, Klick springt zur Seite.
+- KI-Erklärungen gehen nie mehr verloren: der Cache wird nicht mehr aufgeräumt, und ändert sich eine Automation, bleibt die letzte Erklärung sichtbar (als „veraltet“ markiert), bis eine neue da ist.
+- Der Chip „Hinweise“ heißt jetzt „Eigenheiten“, hat eine Erklärung als Tooltip und springt zum Abschnitt.
 
 **English** (design test, branch `design-v2`)
 - New layout: page tree on the left (Home, Topics with counts, more pages, Technical), "On this page" on the right, Ctrl+K for search.
@@ -18,6 +20,8 @@ Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2
 - Phone: search fixed at the top, ☰ opens the page tree, "On this page" as a select, tiles stacked.
 - Unassignable IDs now only appear on "Technical › Unassigned" (with where they are used).
 - Topic pages show a small connections graph; click jumps to the page.
+- AI explanations are never lost any more: the cache is no longer pruned, and when an automation changes the last explanation stays visible (marked "outdated") until a new one exists.
+- The "notes" chip is now called "quirks", has an explanatory tooltip and jumps to the section.
 
 ## 0.2.4
 

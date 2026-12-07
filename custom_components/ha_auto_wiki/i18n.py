@@ -675,8 +675,8 @@ _DE_NEW.update({"sum_choose": "entscheide je nach Lage", "sum_if": "prüfe Bedin
 _EN_NEW.update({"sum_choose": "decide depending on the situation", "sum_if": "check conditions", "sum_repeat": "repeat steps", "sum_parallel": "do things at the same time", "card_action_script": "starts the script {script}"})
 _DE_NEW.update({"t_timer_finished": "wenn der Timer {entity} abläuft", "any_timer": "irgendein Timer"})
 _EN_NEW.update({"t_timer_finished": "when the timer {entity} finishes", "any_timer": "any timer"})
-_DE_NEW.update({"ai_heading": "KI-Erklärung", "ai_label": "🤖 KI-generiert ({model}, {ts}). Kann Fehler enthalten. Verlässlich ist der lokal erzeugte Text auf dieser Seite."})
-_EN_NEW.update({"ai_heading": "AI explanation", "ai_label": "🤖 AI-generated ({model}, {ts}). May contain mistakes. The locally generated text on this page is the reliable basis."})
+_DE_NEW.update({"ai_stale": "veraltet, wird neu erklärt", "ai_heading": "KI-Erklärung", "ai_label": "🤖 KI-generiert ({model}, {ts}). Kann Fehler enthalten. Verlässlich ist der lokal erzeugte Text auf dieser Seite."})
+_EN_NEW.update({"ai_stale": "outdated, being re-explained", "ai_heading": "AI explanation", "ai_label": "🤖 AI-generated ({model}, {ts}). May contain mistakes. The locally generated text on this page is the reliable basis."})
 from .i18n_overview import DE as _DE_OV, EN as _EN_OV  # noqa: E402
 
 _DE_NEW.update(_DE_OV)

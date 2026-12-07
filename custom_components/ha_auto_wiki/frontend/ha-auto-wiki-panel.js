@@ -45,7 +45,7 @@ const UI = {
     fit: "Alles zeigen",
     fullscreen: "Vollbild",
     tree_home: "Zuhause", tree_topics: "Themen", tree_more: "Weitere Seiten", tree_tech: "Technik",
-    on_page: "Auf dieser Seite", chip_on: "an", chip_off: "aus", chip_last: "zuletzt", chip_warn: "Hinweise",
+    on_page: "Auf dieser Seite", chip_on: "an", chip_off: "aus", chip_last: "zuletzt", quirks_title: "Eigenheiten", chip_warn: "Eigenheiten", chip_warn_tip: "Besonderheiten dieser Automation, z. B. Modus, Wartezeiten oder Dinge, die man leicht übersieht. Details im Abschnitt „Eigenheiten“.",
     flow_title: "Auf einen Blick", flow_when: "Wenn", flow_if: "Und nur wenn", flow_then: "Dann",
     local_graph: "Verbindungen", pages_menu: "Seiten", short_label: "Kurz gesagt",
     find_node: "Im Diagramm suchen",
@@ -116,7 +116,7 @@ const UI = {
     fit: "Show all",
     fullscreen: "Fullscreen",
     tree_home: "Home", tree_topics: "Topics", tree_more: "More pages", tree_tech: "Technical",
-    on_page: "On this page", chip_on: "on", chip_off: "off", chip_last: "last", chip_warn: "notes",
+    on_page: "On this page", chip_on: "on", chip_off: "off", chip_last: "last", quirks_title: "Quirks", chip_warn: "quirks", chip_warn_tip: "Peculiarities of this automation, e.g. mode, delays or things that are easy to overlook. Details in the \"Quirks\" section.",
     flow_title: "At a glance", flow_when: "When", flow_if: "Only if", flow_then: "Then",
     local_graph: "Connections", pages_menu: "Pages", short_label: "In short",
     find_node: "Search in diagram",
@@ -349,7 +349,7 @@ function decoratePage(html, page, t) {
   if (meta.state) chips.push(`<span class="chip-s ${meta.state === "on" ? "ok" : "off"}">● ${esc(meta.state_text || (meta.state === "on" ? t("chip_on") : t("chip_off")))}</span>`);
   if (meta.last_triggered) chips.push(`<span class="chip-s">${esc(t("chip_last"))}: ${esc(meta.last_triggered)}</span>`);
   for (const l of meta.labels || []) chips.push(`<span class="chip-s">🏷 ${esc(l)}</span>`);
-  if (meta.warnings) chips.push(`<span class="chip-s warn">⚠ ${meta.warnings} ${esc(t("chip_warn"))}</span>`);
+  if (meta.warnings) chips.push(`<a class="chip-s warn" data-anchor="${slug(t("quirks_title"))}" title="${esc(t("chip_warn_tip"))}">⚠ ${meta.warnings} ${esc(t("chip_warn"))}</a>`);
   const flow = meta.flow;
   let tiles = "";
   if (flow && (flow.then || []).length) {
@@ -637,6 +637,7 @@ const STYLE = `
   .tree .sub .row { color:var(--secondary-text-color); font-size:13px; }
   .tree .sub .row.active { color:var(--primary-color); }
   .chiprow { display:flex; flex-wrap:wrap; gap:8px; margin:4px 0 12px; }
+  a.chip-s { cursor:pointer; text-decoration:none; color:inherit; }
   .chip-s { border:1px solid var(--divider-color); border-radius:16px; padding:3px 12px; font-size:12px; background:var(--card-background-color); }
   .chip-s.ok { background:color-mix(in srgb, var(--success-color, #43a047) 16%, transparent); border-color:var(--success-color, #43a047); }
   .chip-s.warn { background:color-mix(in srgb, var(--warning-color, #ffa600) 18%, transparent); border-color:var(--warning-color, #ffa600); }
@@ -969,6 +970,10 @@ class HaAutoWikiPanel extends Base {
       }
     });
     on("#rebuild", "click", () => this._rebuild());
+    on("#page", "click", (e) => {
+      const a = e.target.closest("a.chip-s[data-anchor]");
+      if (a) this._scrollTo("#page", a.dataset.anchor);
+    });
     on("#toc", "click", (e) => {
       const a = e.target.closest("a[data-anchor]");
       if (a) this._scrollTo("#page", a.dataset.anchor);
