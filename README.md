@@ -7,6 +7,13 @@
 [![Validate](https://github.com/FabianWeyerstall/ha-auto-wiki/actions/workflows/validate.yml/badge.svg)](https://github.com/FabianWeyerstall/ha-auto-wiki/actions/workflows/validate.yml)
 [![Lizenz: MIT](https://img.shields.io/github/license/FabianWeyerstall/ha-auto-wiki)](LICENSE)
 
+**Direkt in Home Assistant installieren / Install directly in Home Assistant:**
+
+[![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=FabianWeyerstall&repository=ha-auto-wiki&category=integration)
+[![Integration hinzufügen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ha_auto_wiki)
+
+_Erst der linke Knopf (öffnet das Repository in HACS, dort „Herunterladen“, danach Home Assistant neu starten), dann der rechte (richtet Auto Wiki ein)._
+
 > **Status: Vorabversion (0.x).** Wird aktiv weiterentwickelt; Rückmeldungen sind willkommen ([Issues](https://github.com/FabianWeyerstall/ha-auto-wiki/issues)).
 
 Auto Wiki erzeugt aus deiner Home-Assistant-Installation ein **verständliches, selbstaktualisierendes Wiki**, damit jemand anderes (oder du in einem Jahr) versteht, was die Installation macht und wie man sie weiterführt. Alles läuft **100 % lokal**, standardmäßig ohne KI/LLM zur Laufzeit (optional zuschaltbar, siehe unten): Die Texte entstehen deterministisch aus den Registries und den geladenen Konfigurationen.
