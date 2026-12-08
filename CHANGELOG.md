@@ -6,10 +6,10 @@ Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2
 ## 0.9.4
 
 **Deutsch**
-- Seitenleiste: Themen und Oberpunkte, in denen man gerade ist, ließen sich nicht einklappen (sie klappten sofort wieder auf). Jetzt klappt ein Bereich nur beim Wechsel der Seite von selbst auf; Einklappen bleibt danach bestehen.
+- Seitenleiste: Themen und Oberpunkte, in denen man gerade ist, ließen sich nicht einklappen (sie klappten sofort wieder auf). Jetzt klappt ein Bereich nur beim Wechsel der Seite von selbst auf; Einklappen bleibt danach bestehen, auch wenn die App verlassen und wieder geöffnet wird (iPhone). Der Zustand der Themen wird gespeichert.
 
 **English**
-- Sidebar: groups and topics containing the current page could not be collapsed (they re-opened immediately). Now a section only opens by itself when you navigate to a page; collapsing it afterwards sticks.
+- Sidebar: groups and topics containing the current page could not be collapsed (they re-opened immediately). Now a section only opens by itself when you navigate to a page; collapsing it afterwards sticks, also after leaving and re-opening the app (iPhone). Topic state is now saved.
 
 ## 0.9.3
 
