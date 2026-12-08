@@ -359,3 +359,29 @@ async def test_changed_automation_keeps_old_explanation_marked_outdated(hass: Ho
     assert "alt aber da." in text and "veraltet" in text
     pending = await _call(hass, "wiki_pending_explanations", {})
     assert "automations/hook.md" in [p["path"] for p in pending["pending"]]
+
+
+async def test_changes_service_lists_pending_and_recent_changes(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
+    await _setup(hass, tmp_path, ai_enabled=True, ai_provider="mcp")
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+
+    async def changes(data):
+        return await hass.services.async_call(DOMAIN, "changes", data, blocking=True, return_response=True)
+
+    res = await changes({"limit": 50})
+    assert res["ai_explanations"] is True and res["pending_total"] >= 1
+    assert "automations/hook.md" in [p["path"] for p in res["pending"]]
+    await hass.services.async_call(DOMAIN, "save_explanation", {"path": "automations/hook.md", "text": "Tut nichts Besonderes."}, blocking=True)
+    await _settle(hass)
+    res = await changes({"limit": 1})
+    assert len(res["pending"]) <= 1
+    assert "automations/hook.md" not in [p["path"] for p in (await changes({}))["pending"]]
+    assert isinstance(res["recent_changes"], list)
+    assert (await changes({"since": "2999-01-01"}))["recent_changes"] == []
+
+
+async def test_changes_service_works_without_ai(hass: HomeAssistant, tmp_path: Path):
+    await _setup(hass, tmp_path)
+    res = await hass.services.async_call(DOMAIN, "changes", {}, blocking=True, return_response=True)
+    assert res["ai_explanations"] is False and res["pending"] == [] and res["pending_total"] == 0

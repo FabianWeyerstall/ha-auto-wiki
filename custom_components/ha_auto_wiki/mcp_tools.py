@@ -100,6 +100,33 @@ class PendingTool(llm.Tool):
         return {"pending": [{"path": p, "title": t} for p, t in pending[:limit]], "total": len(pending)}
 
 
+class ChangesTool(llm.Tool):
+    name = "wiki_changes"
+    description = (
+        "What changed in the wiki and what needs work? Returns (1) pending: automations and scripts with no current AI explanation "
+        "(new or changed; only if AI explanations are switched on), at most `limit` per call, and (2) recent_changes: pages that were "
+        "added, changed or removed lately (newest first), including dashboards, projects and areas. Stored explanations and notes are "
+        "permanent and survive restarts; only pages in `pending` need new work. Call again after saving to get the next batch."
+    )
+    parameters = vol.Schema({
+        vol.Optional("limit", default=50): vol.All(int, vol.Range(min=1, max=50)),
+        vol.Optional("since"): vol.All(str, vol.Length(max=20)),
+    })
+
+    async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
+        manager = _manager(hass)
+        limit = int(tool_input.tool_args.get("limit", 50))
+        since = str(tool_input.tool_args.get("since") or "")
+        pending = manager.pending_explanations() if manager.ai.usable else []
+        log = [e for e in manager.hist.get("log", []) if not since or str(e.get("ts", "")) >= since]
+        return {
+            "ai_explanations": bool(manager.ai.usable),
+            "pending": [{"path": p, "title": t} for p, t in pending[:limit]],
+            "pending_total": len(pending),
+            "recent_changes": [{k: e.get(k, "") for k in ("ts", "type", "path", "title", "kind")} for e in log[:limit]],
+        }
+
+
 class SaveExplanationTool(llm.Tool):
     name = "wiki_save_explanation"
     description = (
@@ -192,13 +219,13 @@ class WikiLLMApi(llm.API):
     async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
         language = "de" if (llm_context.language or "").startswith("de") else "en"
         prompt = (
-            "Tools for the Auto Wiki of this Home Assistant installation. Workflow: call wiki_pending_explanations, "
+            "Tools for the Auto Wiki of this Home Assistant installation. Workflow: call wiki_changes (or wiki_pending_explanations), "
             "read each page with wiki_get_page, write an explanation and store it with wiki_save_explanation. "
             f"Style guide for explanations: {SYSTEM_PROMPT[language]} "
             f"For the page overview/big-picture.md (kind overview) write instead: {OVERVIEW_PROMPT[language]}"
         )
         return llm.APIInstance(api=self, api_prompt=prompt, llm_context=llm_context,
-                               tools=[SearchTool(), GetPageTool(), PendingTool(), SaveExplanationTool(), SaveNoteTool(), CreatePageTool(), UpdatePageTool(), DeletePageTool()])
+                               tools=[SearchTool(), GetPageTool(), PendingTool(), ChangesTool(), SaveExplanationTool(), SaveNoteTool(), CreatePageTool(), UpdatePageTool(), DeletePageTool()])
 
 
 # ---------------------------------------------------------------- Dienste (für ha-mcp & Co.)
@@ -206,6 +233,7 @@ SERVICE_TOOLS: dict[str, type[llm.Tool]] = {
     "search": SearchTool,
     "get_page": GetPageTool,
     "pending_explanations": PendingTool,
+    "changes": ChangesTool,
     "save_explanation": SaveExplanationTool,
     "save_note": SaveNoteTool,
     "create_page": CreatePageTool,
@@ -229,5 +257,5 @@ def async_register_services(hass: Any) -> None:
 
     for name, tool_cls in SERVICE_TOOLS.items():
         tool, handler = make(tool_cls)
-        response = SupportsResponse.ONLY if name in ("search", "get_page", "pending_explanations") else SupportsResponse.OPTIONAL
+        response = SupportsResponse.ONLY if name in ("search", "get_page", "pending_explanations", "changes") else SupportsResponse.OPTIONAL
         hass.services.async_register(DOMAIN, name, admin_only(hass, handler), schema=tool.parameters, supports_response=response)
