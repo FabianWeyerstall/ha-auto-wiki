@@ -3,6 +3,14 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.9.1
+
+**Deutsch**
+- README: Knöpfe „In HACS öffnen“ und „Integration hinzufügen“ zum direkten Installieren in Home Assistant.
+
+**English**
+- README: "Open in HACS" and "Add integration" buttons to install directly in Home Assistant.
+
 ## 0.9.0
 
 **Deutsch**
