@@ -3,6 +3,22 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.9.0
+
+**Deutsch**
+- Einrichtungsassistent neu: ein echter Schritt-für-Schritt-Ablauf mit „Weiter“ und „Zurück“. Er fragt, für wen das Wiki ist und wozu das System da ist, geht dann jeden Abschnitt der Notfallseite einzeln durch (Router, Strom, Neustart, Wen anrufen, Passwörter-Fundort …) und bietet an, Automationen ohne Label einem Thema zuzuordnen. Am Ende stehen eine Zusammenfassung und ein Stand: was ausgefüllt ist und welche Automationen noch keine Notiz haben, mit Links.
+- Alle Felder sind freiwillig. Die Antworten werden dauerhaft gespeichert und beim erneuten Öffnen vorausgefüllt.
+- Wiederholtes Speichern ersetzt den früheren Text in „Idee und Vision“ und auf der Notfallseite, statt ihn erneut anzuhängen. Eigene Abschnitte und Notizen bleiben unberührt.
+- Der Assistent erscheint nur beim ersten Start. Danach ist er über den Knopf „Einrichtung ändern“ auf der Startseite erreichbar.
+- Landkarte: Ein Klick irgendwo auf eine Bubble oder Kachel öffnet direkt die Seite, nicht nur ein Klick auf den Namen.
+
+**English**
+- New setup assistant: a real step-by-step flow with "Next" and "Back". It asks who the wiki is for and what the system is for, then walks through each section of the emergency page (router, power, restart, who to call, where the passwords are …) and offers to assign automations without a label to a topic. It ends with a summary and a status: what is filled in and which automations still have no note, with links.
+- All fields are optional. Answers are stored permanently and prefilled when reopened.
+- Saving again replaces the earlier text in "Idea and vision" and on the emergency page instead of appending it again. Your own sections and notes are left alone.
+- The assistant only appears on first start. Afterwards it is reachable via the "Change setup" button on the start page.
+- Map: clicking anywhere on a bubble or tile opens the page, not only clicking the name.
+
 ## 0.8.2
 
 **Deutsch**

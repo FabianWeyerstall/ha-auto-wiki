@@ -109,6 +109,7 @@ async def test_setup_assistant_writes_vision_and_contact(hass, tmp_path):
     assert "Anna und Ben" in (tmp_path / "wiki" / "overview" / "big-picture.md").read_text(encoding="utf-8")  # bleibt erhalten
     with pytest.raises(HomeAssistantError):
         await manager.async_setup_assistant(audience="xyz")
+    manager.hist.pop("setup")
     await manager.async_setup_assistant(audience="me", skip=True)
     assert manager.hist["setup"] == "skipped"
 
@@ -306,3 +307,63 @@ def test_backup_dir_validation():
     assert _validate({"output_dir": "wiki", "backup_dir": "kopie"}) == {"backup_dir": "invalid_backup_dir"}
     assert _validate({"output_dir": "wiki", "backup_dir": "/share/../etc"}) == {"backup_dir": "invalid_backup_dir"}
     assert _validate({"output_dir": "wiki"}) == {}
+
+
+async def test_setup_assistant_repeat_replaces_instead_of_appending(hass, tmp_path):
+    from .test_notes import _rebuilt
+
+    manager = await _rebuilt(hass, tmp_path)
+    await manager.async_setup_assistant(audience="family", who="Anna", idea="Erste Idee", helper="Onkel Karl, 111")
+    await manager.async_setup_assistant(audience="survivors", who="Ben", idea="Zweite Idee", helper="Tante Eva, 222")
+    big = (tmp_path / "wiki" / "overview" / "big-picture.md").read_text(encoding="utf-8")
+    assert "Zweite Idee" in big and "Ben" in big
+    assert "Erste Idee" not in big and big.count("Dieses Wiki ist für") == 1
+    emergency = (tmp_path / "wiki" / "custom" / "wenn-etwas-nicht-geht.md").read_text(encoding="utf-8")
+    assert "Tante Eva, 222" in emergency and "Onkel Karl" not in emergency
+    assert manager.hist["setup_answers"] == {"audience": "survivors", "who": "Ben", "idea": "Zweite Idee"}
+    await manager.async_rebuild()  # Zustand überlebt Neuaufbau
+    assert manager.hist["setup_answers"]["idea"] == "Zweite Idee" and manager.hist["setup"] == "done"
+    # echte Notiz des Nutzers im Vision-Abschnitt bleibt beim Ändern erhalten
+    await manager.async_save_note("overview/big-picture.md", "Meine Notiz.\n\n" + manager.hist["setup_block"], section="vision")
+    await manager.async_setup_assistant(audience="me", idea="Dritte Idee")
+    big = (tmp_path / "wiki" / "overview" / "big-picture.md").read_text(encoding="utf-8")
+    assert "Meine Notiz." in big and "Dritte Idee" in big and "Zweite Idee" not in big
+
+
+async def test_setup_assistant_fills_emergency_sections_and_reports_progress(hass, tmp_path):
+    from .test_notes import _rebuilt
+
+    manager = await _rebuilt(hass, tmp_path)
+    state = manager.setup_state()
+    headings = [s["heading"] for s in state["emergency"]]
+    assert "Router und Internet" in headings and "Wen anrufen" in headings and "Wo sind die Passwörter?" in headings
+    assert all(s["answer"] == "" and s["question"] for s in state["emergency"])
+    assert state["progress"]["em_filled"] == 0 and state["progress"]["notes_missing"] > 0
+    await manager.async_setup_assistant(audience="family", emergency={"Router und Internet": "Im Flur, Stecker ziehen.", "Strom": ""})
+    await manager.async_setup_assistant(audience="family", emergency={"Router und Internet": "Im Keller, Knopf hinten."})
+    emergency = (tmp_path / "wiki" / "custom" / "wenn-etwas-nicht-geht.md").read_text(encoding="utf-8")
+    assert "Im Keller, Knopf hinten." in emergency and "Im Flur" not in emergency
+    assert emergency.count("## Router und Internet") == 1 and emergency.count("## Strom") == 1
+    assert "Hier eintragen: Wo ist der Sicherungskasten" in emergency  # leer gelassen: Platzhalter bleibt
+    state = manager.setup_state()
+    assert state["progress"]["em_filled"] == 1
+    assert next(s for s in state["emergency"] if s["heading"] == "Router und Internet")["answer"] == "Im Keller, Knopf hinten."
+    # Antwort leeren setzt den Platzhalter zurück
+    await manager.async_setup_assistant(audience="family", emergency={"Router und Internet": ""})
+    emergency = (tmp_path / "wiki" / "custom" / "wenn-etwas-nicht-geht.md").read_text(encoding="utf-8")
+    assert "Im Keller" not in emergency and "Hier eintragen: Wo steht der Router" in emergency
+    # „Später“ nach erledigter Einrichtung setzt den Zustand nicht zurück
+    await manager.async_setup_assistant(audience="me", skip=True)
+    assert manager.hist["setup"] == "done"
+
+
+def test_emergency_section_helpers_keep_custom_sections():
+    from custom_components.ha_auto_wiki.setup_wizard import apply_emergency_answers, emergency_sections, template_questions
+
+    q = template_questions("## A\n\nHier eintragen: Frage A?\n\n## B\n\nHier eintragen: Frage B?\n")
+    body = "_Intro_\n\n## A\n\nHier eintragen: Frage A?\n\n## Eigenes\n\nMein Text.\n\n## B\n\nSchon ausgefüllt.\n"
+    secs = emergency_sections(body, q)
+    assert [(s["heading"], s["answer"]) for s in secs] == [("A", ""), ("B", "Schon ausgefüllt.")]
+    out = apply_emergency_answers(body, {"A": "Antwort A", "B": "Neu B", "Fehlt": "x"}, q)
+    assert out == "_Intro_\n\n## A\n\nAntwort A\n\n## Eigenes\n\nMein Text.\n\n## B\n\nNeu B\n"
+    assert apply_emergency_answers(out, {"A": "Antwort A", "B": "Neu B"}, q) == out
