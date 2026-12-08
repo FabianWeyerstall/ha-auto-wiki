@@ -131,6 +131,43 @@ update_page:
       selector:
         text:
           multiple: true
+project_log:
+  fields:
+    project:
+      required: true
+      example: "Garagensteuerung"
+      selector:
+        text:
+    text:
+      required: true
+      example: "Torstatus über Kontaktsensor statt Laufzeit"
+      selector:
+        text:
+          multiline: true
+    version:
+      example: "3"
+      selector:
+        text:
+    why:
+      selector:
+        text:
+          multiline: true
+    author:
+      example: "Claude"
+      selector:
+        text:
+    summary:
+      selector:
+        text:
+          multiline: true
+    status:
+      selector:
+        text:
+          multiline: true
+    parts:
+      selector:
+        text:
+          multiple: true
 delete_page:
   fields:
     path:
