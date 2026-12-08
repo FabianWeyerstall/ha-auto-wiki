@@ -32,7 +32,7 @@ const UI = {
     results: "Treffer",
     generated: "Stand",
     error: "Fehler beim letzten Lauf",
-    back: "Zurück",
+    back: "Zurück", menu: "Menü", setup_saved: "Gespeichert.",
     open_ha: "In Home Assistant öffnen",
     pages: "Seiten",
     tab_overview: "Übersicht",
@@ -112,7 +112,7 @@ const UI = {
     results: "results",
     generated: "As of",
     error: "Error in last run",
-    back: "Back",
+    back: "Back", menu: "Menu", setup_saved: "Saved.",
     open_ha: "Open in Home Assistant",
     pages: "pages",
     tab_overview: "Overview",
@@ -204,12 +204,19 @@ function inline(text) {
     .replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, (_, label, href) => `<a href="#" data-href="${href}">${label}</a>`)
     .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
     .replace(/(^|[\s(])_([^_]+)_(?=$|[\s).,:;])/g, "$1<em>$2</em>");
+  text = text.replace(/[●◐○]/g, (c) => dot(c));
   return text.replace(/\u0000(\d+)\u0000/g, (_, i) => `<code>${codes[Number(i)]}</code>`);
+}
+
+// Sicherheits-Punkte (●/◐/○) als CSS statt Unicode: iOS zeigt die Zeichen je nach Schrift als Emoji oder gar nicht.
+const DOTS = { "●": "high", "◐": "medium", "○": "low" };
+function dot(c) {
+  return DOTS[c] ? `<span class="cdot cd-${DOTS[c]}" aria-hidden="true"></span>` : "";
 }
 
 // Kleiner Markdown-Renderer für genau das, was der Generator erzeugt (inkl. „> [!NOTE]“-Hinweisboxen).
 // Liste, die nur aus Verweisen besteht („- [Titel](Ziel)“, optional „ – Text“): als Chips oder Kacheln statt Fließtext.
-const LINK_ITEM = /^- (?:[●◐○] )?(\[[^\]]+\]\([^)]+\))(?: [–—] (.+))?$/;
+const LINK_ITEM = /^- (?:([●◐○]) )?(\[[^\]]+\]\([^)]+\))(?: [–—] (.+))?$/;
 
 const PREFS_KEY = "ha_auto_wiki_prefs";
 function loadPrefs() {
@@ -304,14 +311,14 @@ function renderMarkdown(md) {
       const group = [];
       let j = i;
       while (j < lines.length && LINK_ITEM.test(lines[j])) group.push(lines[j++].match(LINK_ITEM));
-      const tooLong = group.some((m) => (m[2] || "").length > 220);
+      const tooLong = group.some((m) => (m[3] || "").length > 220);
       if (group.length >= 2 && !tooLong) {
         closeLists(-1);
-        const withText = group.some((m) => m[2]);
+        const withText = group.some((m) => m[3]);
         out.push(
           withText
-            ? `<div class="ltiles">${group.map((m) => `<div class="ltile">${inline(esc(m[1]))}${m[2] ? `<span>${inline(esc(m[2]))}</span>` : ""}</div>`).join("")}</div>`
-            : `<div class="lchips">${group.map((m) => `<span class="lchip">${inline(esc(m[1]))}</span>`).join("")}</div>`
+            ? `<div class="ltiles">${group.map((m) => `<div class="ltile"><div class="lthead">${dot(m[1])}${inline(esc(m[2]))}</div>${m[3] ? `<span>${inline(esc(m[3]))}</span>` : ""}</div>`).join("")}</div>`
+            : `<div class="lchips">${group.map((m) => `<span class="lchip">${dot(m[1])}${inline(esc(m[2]))}</span>`).join("")}</div>`
         );
         i = j;
         continue;
@@ -741,7 +748,10 @@ const STYLE = `
              box-shadow:var(--mdc-top-app-bar-fixed-box-shadow, 0 2px 4px rgba(0,0,0,.14)); position:relative; z-index:2; }
   .toolbar .title { font-size:var(--ha-font-size-xl, 20px); font-weight:var(--ha-font-weight-normal, 400); flex:1; margin-left:4px;
                     white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-  .toolbar ha-icon-button, .toolbar ha-menu-button { --mdc-icon-button-size:48px; color:inherit; }
+  .tbtn { display:inline-flex; align-items:center; justify-content:center; width:48px; height:48px; flex:none; padding:0; border:none; border-radius:50%; background:transparent; color:inherit; cursor:pointer; }
+  .tbtn[hidden] { display:none; }
+  .tbtn:active { background:rgba(127,127,127,.25); }
+  button, .btn, .chip, .tab { touch-action:manipulation; -webkit-tap-highlight-color:transparent; }
   .body { display:flex; height:calc(100% - var(--header-height, 56px)); }
   .nav { width:340px; min-width:260px; display:flex; flex-direction:column; gap:8px; padding:8px; overflow:auto; }
   .content { flex:1; overflow:auto; padding:8px 8px 48px; }
@@ -959,6 +969,12 @@ const STYLE = `
   .btn.primary { background:var(--primary-color); color:var(--text-primary-color, #fff); border-color:var(--primary-color); }
   .dhint { font-size:12px; color:var(--secondary-text-color); padding:0 12px 8px; }
   .gk .chip[aria-pressed="true"] { background:var(--secondary-background-color); color:var(--primary-text-color); border-color:var(--primary-color); }
+  .cdot { display:inline-block; width:.7em; height:.7em; border-radius:50%; border:2px solid var(--primary-color); box-sizing:border-box; vertical-align:baseline; margin:0 .2em; flex:none; }
+  .cdot.cd-high { background:var(--primary-color); }
+  .cdot.cd-medium { background:linear-gradient(90deg, var(--primary-color) 50%, transparent 50%); }
+  .cdot.cd-low { background:transparent; }
+  .ltile .cdot { margin:0 .5em 0 0; }
+  .lthead { display:flex; align-items:center; }
   .legend-dot { width:10px; height:10px; display:inline-block; border-radius:50%; }
 `;
 
@@ -1084,13 +1100,7 @@ class HaAutoWikiPanel extends Base {
     return this.shadowRoot.querySelector(sel);
   }
 
-  _syncProps() {
-    const menu = this.$("ha-menu-button");
-    if (menu) {
-      menu.hass = this._hass;
-      menu.narrow = this._narrow;
-    }
-  }
+  _syncProps() {}
 
   _icon(name) {
     return `<ha-icon icon="${name}"></ha-icon>`;
@@ -1177,11 +1187,11 @@ class HaAutoWikiPanel extends Base {
       <style>${STYLE}</style>
       <div class="header">
         <div class="toolbar">
-          <ha-menu-button id="menu"></ha-menu-button>
-          <ha-icon-button id="back" label="${esc(this.t("back"))}" hidden>${this._icon("mdi:arrow-left")}</ha-icon-button>
+          <button class="tbtn" id="menu" type="button" aria-label="${esc(this.t("menu"))}" title="${esc(this.t("menu"))}">${this._icon("mdi:menu")}</button>
+          <button class="tbtn" id="back" type="button" aria-label="${esc(this.t("back"))}" hidden>${this._icon("mdi:arrow-left")}</button>
           <div class="title" id="title"></div>
-          <ha-icon-button id="export" label="${esc(this.t("export"))}" title="${esc(this.t("export"))}">${this._icon("mdi:download")}</ha-icon-button>
-          <ha-icon-button id="rebuild" label="${esc(this.t("rebuild"))}" title="${esc(this.t("rebuild"))}">${this._icon("mdi:refresh")}</ha-icon-button>
+          <button class="tbtn" id="export" type="button" aria-label="${esc(this.t("export"))}" title="${esc(this.t("export"))}">${this._icon("mdi:download")}</button>
+          <button class="tbtn" id="rebuild" type="button" aria-label="${esc(this.t("rebuild"))}" title="${esc(this.t("rebuild"))}">${this._icon("mdi:refresh")}</button>
         </div>
         <div class="tabs" role="tablist" id="tabs"></div>
       </div>
@@ -1254,6 +1264,8 @@ class HaAutoWikiPanel extends Base {
         this._updateToolbar();
       }
     });
+    // Eigener Menü-Knopf statt <ha-menu-button>: sendet dasselbe Ereignis, funktioniert aber immer (auch wenn HA das Element nicht anzeigt).
+    on("#menu", "click", () => this.dispatchEvent(new CustomEvent("hass-toggle-menu", { bubbles: true, composed: true })));
     on("#rebuild", "click", () => this._rebuild());
     on("#export", "click", () => this._export());
     on("#banner", "input", (e) => {
@@ -1955,7 +1967,7 @@ class HaAutoWikiPanel extends Base {
     this._flash = "";
     const showSetup = this._canEdit() && page && page.path === HOME_PAGE && (this._setupOpen || !d.setup);
     this.$("#banner").innerHTML =
-      (flash ? `<ha-alert alert-type="warning">${esc(flash)}</ha-alert>` : "") +
+      (flash ? `<ha-alert alert-type="${flash === this.t("setup_saved") ? "success" : "warning"}">${esc(flash)}</ha-alert>` : "") +
       (showSetup ? this._setupHtml() : "") +
       (d.error ? `<ha-alert alert-type="error" title="${esc(this.t("error"))}">${esc(d.error)}</ha-alert>` : "") +
       (chk
@@ -1981,18 +1993,21 @@ class HaAutoWikiPanel extends Base {
       <label class="pe-l">${esc(this.t("setup_q_idea"))}<textarea id="su-idea" class="note" rows="4" maxlength="2000">${esc(st.idea)}</textarea></label>
       <label class="pe-l">${esc(this.t("setup_q_helper"))}<input id="su-helper" class="pe-in" maxlength="300" value="${esc(st.helper)}"></label>
       <p class="hint">${esc(this.t("setup_labels_hint"))}</p>
-      <div class="actions"><button class="btn primary" data-su="save" ${st.busy ? "disabled" : ""}>${esc(this.t("setup_save"))}</button>
+      <div class="actions"><button class="btn primary" data-su="save" ${st.busy ? "disabled" : ""}>${esc(this.t(st.busy ? "saving" : "setup_save"))}</button>
       <button class="btn" data-su="skip" ${st.busy ? "disabled" : ""}>${esc(this.t("setup_later"))}</button></div></ha-card>`;
   }
 
   async _setupSubmit(skip) {
     const st = this._setup;
+    if (!st || st.busy) return;
     st.busy = true;
     st.error = "";
+    this._renderPage();
     try {
       await this._hass.callWS({ type: "ha_auto_wiki/setup", skip, audience: st.audience, who: st.who, idea: st.idea, helper: st.helper });
       this._setupOpen = false;
       this._setup = null;
+      this._flash = this.t("setup_saved");
       await this._load();
     } catch (err) {
       st.busy = false;

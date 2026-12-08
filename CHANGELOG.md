@@ -3,6 +3,20 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.8.1
+
+**Deutsch**
+- Mobil: Die Sicherheits-Punkte (●, ◐, ○) werden jetzt als gezeichnete Punkte angezeigt statt als Textzeichen, die auf dem iPhone unvollständig erschienen. Die Themenkacheln zeigen den Punkt vor dem Namen.
+- Der Menü-Knopf oben (Seitenleiste ein-/ausklappen) und die Knöpfe Zurück, Export und Neu erzeugen sind jetzt eigene Knöpfe und funktionieren zuverlässig per Fingertipp.
+- Einrichtungsassistent: zeigt „Wird gespeichert …“ und danach „Gespeichert.“, ein zweiter Tipp während des Speicherns wird ignoriert.
+- Neu: Logo und Icon, LICENSE (MIT), Badges in der README.
+
+**English**
+- Mobile: the confidence dots (●, ◐, ○) are now drawn shapes instead of text characters, which rendered incompletely on iPhone. Topic tiles show the dot before the name.
+- The top menu button (collapse/expand sidebar) and the Back, Export and Rebuild buttons are now plain buttons that respond reliably to touch.
+- Setup assistant: shows "Saving …" and then "Saved."; a second tap while saving is ignored.
+- New: logo and icon, LICENSE (MIT), README badges.
+
 ## 0.8.0
 
 **Deutsch**
