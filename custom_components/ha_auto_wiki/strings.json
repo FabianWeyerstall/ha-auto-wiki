@@ -277,6 +277,44 @@
     "backup_now": {
       "name": "Create copy now",
       "description": "Writes a ZIP copy to the configured copy folder right now."
+    },
+    "project_log": {
+      "name": "Add project history entry",
+      "description": "Adds an entry on top of a project's history (page category Projects). Creates the page if needed; older entries are never changed.",
+      "fields": {
+        "project": {
+          "name": "Project",
+          "description": "Project name, e.g. Garage control."
+        },
+        "text": {
+          "name": "What was done",
+          "description": "The entry."
+        },
+        "version": {
+          "name": "Version",
+          "description": "Optional, e.g. 3."
+        },
+        "why": {
+          "name": "Why",
+          "description": "Optional reason."
+        },
+        "author": {
+          "name": "Who",
+          "description": "Optional: Claude, Gemini, ..."
+        },
+        "summary": {
+          "name": "Description",
+          "description": "Optional short description of the project (replaces the old one)."
+        },
+        "status": {
+          "name": "Current state",
+          "description": "Optional: what works, what is open."
+        },
+        "parts": {
+          "name": "Parts involved",
+          "description": "Optional: automations, scripts, dashboards ([[links]] allowed)."
+        }
+      }
     }
   }
 }

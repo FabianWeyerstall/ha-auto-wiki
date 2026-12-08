@@ -277,6 +277,44 @@
     "backup_now": {
       "name": "Kopie jetzt erstellen",
       "description": "Schreibt sofort eine ZIP-Kopie in den eingestellten Kopie-Ordner."
+    },
+    "project_log": {
+      "name": "Projektverlauf ergänzen",
+      "description": "Hängt einen Eintrag oben an den Verlauf eines Projekts an (Seitenkategorie Projekte). Legt die Seite bei Bedarf an; alte Einträge bleiben unverändert.",
+      "fields": {
+        "project": {
+          "name": "Projekt",
+          "description": "Projektname, z. B. Garagensteuerung."
+        },
+        "text": {
+          "name": "Was wurde gemacht",
+          "description": "Der Eintrag."
+        },
+        "version": {
+          "name": "Version",
+          "description": "Optional, z. B. 3."
+        },
+        "why": {
+          "name": "Warum",
+          "description": "Optional: der Grund."
+        },
+        "author": {
+          "name": "Wer",
+          "description": "Optional: Claude, Gemini, ..."
+        },
+        "summary": {
+          "name": "Beschreibung",
+          "description": "Optional: kurze Beschreibung des Projekts (ersetzt die alte)."
+        },
+        "status": {
+          "name": "Aktueller Stand",
+          "description": "Optional: was läuft, was ist offen."
+        },
+        "parts": {
+          "name": "Beteiligte Teile",
+          "description": "Optional: Automationen, Skripte, Dashboards ([[Links]] möglich)."
+        }
+      }
     }
   }
 }

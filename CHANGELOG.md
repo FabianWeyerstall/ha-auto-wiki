@@ -3,6 +3,14 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.10.0
+
+**Deutsch**
+- Projektseiten mit Verlauf für große Eigenentwicklungen (Garagensteuerung, Bewässerung …): neuer Dienst und neues Werkzeug `ha_auto_wiki.project_log` / `wiki_project_log`. Claude oder Gemini trägt per MCP ein, was wann gemacht wurde (optional Version, Grund, Wer, Beschreibung, Stand, beteiligte Teile). Die Seite (Kategorie „Projekte“) wird bei Bedarf angelegt, neue Einträge stehen oben, alte bleiben unverändert. Gespeichert wie eigene Seiten: übersteht Neustarts und Neuerzeugung.
+
+**English**
+- Project pages with a history for big self-built systems (garage control, irrigation …): new service and tool `ha_auto_wiki.project_log` / `wiki_project_log`. Claude or Gemini records via MCP what was done when (optional version, reason, author, description, state, parts involved). The page (category "Projects") is created on demand, new entries go on top, old ones stay unchanged. Stored like custom pages: survives restarts and regeneration.
+
 ## 0.9.3
 
 **Deutsch**

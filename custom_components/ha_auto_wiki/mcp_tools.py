@@ -203,6 +203,33 @@ class UpdatePageTool(llm.Tool):
         return {"updated": True, "path": a["path"]}
 
 
+class ProjectLogTool(llm.Tool):
+    name = "wiki_project_log"
+    description = (
+        "Add an entry to the history of a project page (a larger self-built system such as a garage controller or irrigation). "
+        "The page (category 'Projects', stored under custom/) is created if it does not exist yet. The entry goes on top of the history "
+        "with today's date; older entries are never changed. Optional: version, why (the reason), author (Claude, Gemini, ...), "
+        "summary (short description, replaces the old one), status (current state), parts (automations, scripts, dashboards involved; "
+        "[[links]] allowed). Read the history first with wiki_get_page or wiki_search. Do not include secrets."
+    )
+    parameters = vol.Schema({
+        vol.Required("project"): vol.All(str, vol.Length(min=1, max=120)),
+        vol.Required("text"): vol.All(str, vol.Length(min=3, max=4000)),
+        vol.Optional("version"): vol.All(str, vol.Length(max=40)),
+        vol.Optional("why"): vol.All(str, vol.Length(max=2000)),
+        vol.Optional("author"): vol.All(str, vol.Length(max=40)),
+        vol.Optional("summary"): vol.All(str, vol.Length(max=4000)),
+        vol.Optional("status"): vol.All(str, vol.Length(max=2000)),
+        vol.Optional("parts"): vol.All([vol.All(str, vol.Length(max=200))], vol.Length(max=30)),
+    })
+
+    async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
+        a = tool_input.tool_args
+        return await _manager(hass).async_project_log(
+            str(a["project"]), str(a["text"]), version=str(a.get("version", "")), why=str(a.get("why", "")), author=str(a.get("author", "")),
+            summary=str(a.get("summary", "")), status=str(a.get("status", "")), parts=a.get("parts"), source="claude")
+
+
 class DeletePageTool(llm.Tool):
     name = "wiki_delete_page"
     description = "Delete a custom wiki page that Claude created earlier. Pages written by hand cannot be deleted this way."
@@ -225,7 +252,7 @@ class WikiLLMApi(llm.API):
             f"For the page overview/big-picture.md (kind overview) write instead: {OVERVIEW_PROMPT[language]}"
         )
         return llm.APIInstance(api=self, api_prompt=prompt, llm_context=llm_context,
-                               tools=[SearchTool(), GetPageTool(), PendingTool(), ChangesTool(), SaveExplanationTool(), SaveNoteTool(), CreatePageTool(), UpdatePageTool(), DeletePageTool()])
+                               tools=[SearchTool(), GetPageTool(), PendingTool(), ChangesTool(), SaveExplanationTool(), SaveNoteTool(), CreatePageTool(), UpdatePageTool(), ProjectLogTool(), DeletePageTool()])
 
 
 # ---------------------------------------------------------------- Dienste (für ha-mcp & Co.)
@@ -238,6 +265,7 @@ SERVICE_TOOLS: dict[str, type[llm.Tool]] = {
     "save_note": SaveNoteTool,
     "create_page": CreatePageTool,
     "update_page": UpdatePageTool,
+    "project_log": ProjectLogTool,
     "delete_page": DeletePageTool,
 }
 
