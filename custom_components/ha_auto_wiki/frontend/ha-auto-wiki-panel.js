@@ -222,9 +222,9 @@ const PREFS_KEY = "ha_auto_wiki_prefs";
 function loadPrefs() {
   try {
     const p = JSON.parse(localStorage.getItem(PREFS_KEY) || "{}");
-    return { simple: p.simple !== false, hidden: Array.isArray(p.hidden) ? p.hidden : [], kinds: p.kinds && typeof p.kinds === "object" ? p.kinds : {}, groups: p.groups && typeof p.groups === "object" ? p.groups : {}, last: typeof p.last === "string" ? p.last : "" };
+    return { simple: p.simple !== false, hidden: Array.isArray(p.hidden) ? p.hidden : [], kinds: p.kinds && typeof p.kinds === "object" ? p.kinds : {}, groups: p.groups && typeof p.groups === "object" ? p.groups : {}, topics: p.topics && typeof p.topics === "object" ? p.topics : {}, last: typeof p.last === "string" ? p.last : "" };
   } catch (e) {
-    return { simple: true, hidden: [], kinds: {}, groups: {}, last: "" };
+    return { simple: true, hidden: [], kinds: {}, groups: {}, topics: {}, last: "" };
   }
 }
 
@@ -422,6 +422,13 @@ function nodeTarget(node, pages) {
 }
 
 // Nur echte Themenseiten sind ein Navigationsziel; die Landkarte ist es nicht.
+// Auf- oder zugeklappt? Der Bereich der aktuellen Seite klappt nur beim Seitenwechsel von selbst auf (reveal);
+// danach gilt allein, was der Nutzer eingestellt hat, sonst liesse er sich nie einklappen.
+function resolveOpen(explicit, reveal, def) {
+  if (reveal) return true;
+  return explicit === undefined ? !!def : !!explicit;
+}
+
 function isTopicNav(path) {
   return !!path && path !== "overview/topics.md" && path !== "overview/day.md";
 }
@@ -1183,6 +1190,7 @@ class HaAutoWikiPanel extends Base {
       this._current = this._prefs.last; // zuletzt gelesene Seite merken
     }
     this._restored = true;
+    this._revealed = this._current; // nach Neuladen (z. B. iPhone: App verlassen und zurück) nichts erzwingen
     const fromHash = decodeURIComponent((location.hash || "").replace(/^#page=/, ""));
     if (fromHash && this._byPath.has(fromHash)) this._route(fromHash);
     this._renderChips();
@@ -1929,13 +1937,17 @@ class HaAutoWikiPanel extends Base {
     const list = this.$("#list");
     const tree = buildTree(this._pages, this._graph);
     const cur = this._current;
+    const reveal = this._revealed !== cur; // erst beim Seitenwechsel aufklappen
+    this._revealed = cur;
+    this._prefs.topics = this._prefs.topics || {};
+    let changed = false;
     const curKids = (tp) => tp.children.some((c) => c.path === cur) || tp.path === cur;
     const row = (it, extra = "") => `<li><div class="row ${it.path === cur ? "active" : ""}" data-path="${esc(it.path)}" ${it.path === cur ? 'aria-current="page"' : ""}>${extra}<span class="grow">${esc(it.title)}</span></div></li>`;
     const iconFor = (kind) => this._icon(ICONS[kind] || "mdi:file-document");
     // Oberpunkt: Icon, fett; der Bereich, in dem man gerade ist, ist farbig markiert, auch wenn er eingeklappt ist.
     const group = (id, icon, title, body, hasCurrent, openDefault) => {
-      const stored = this._prefs.groups[id];
-      const open = hasCurrent || (stored === undefined ? openDefault : stored);
+      const open = resolveOpen(this._prefs.groups[id], reveal && hasCurrent, openDefault);
+      if (reveal && hasCurrent && this._prefs.groups[id] !== true) { this._prefs.groups[id] = true; changed = true; }
       return `<li class="grp ${hasCurrent ? "cur" : ""}"><button class="ghead" data-group="${esc(id)}" aria-expanded="${open}">${this._icon(icon)}<b>${esc(title)}</b>${this._icon(open ? "mdi:chevron-up" : "mdi:chevron-down")}</button><ul class="gbody" ${open ? "" : "hidden"}>${body}</ul></li>`;
     };
     let homeBody = tree.home.map((it) => row(it, iconFor("overview"))).join("");
@@ -1944,7 +1956,8 @@ class HaAutoWikiPanel extends Base {
     if (tree.topics.length) {
       let body = "";
       for (const tp of tree.topics) {
-        const open = this._open_topics?.has(tp.id) || curKids(tp);
+        if (reveal && curKids(tp) && this._prefs.topics[tp.id] !== true) { this._prefs.topics[tp.id] = true; changed = true; }
+        const open = this._prefs.topics[tp.id] === true;
         // Ohne eigene Themenseite führt der Pfad nur zur Landkarte: dann klappt die ganze Zeile nur auf und zu.
         const nav = isTopicNav(tp.path);
         body += `<li><div class="row ${tp.path === cur ? "active" : ""}" ${nav ? `data-path="${esc(tp.path)}"` : ""} data-topic="${esc(tp.id)}"><button class="caret" data-toggle="${esc(tp.id)}" aria-label="${esc(tp.title)}" aria-expanded="${open}">${this._icon(open ? "mdi:chevron-down" : "mdi:chevron-right")}</button><span class="grow">${esc(tp.title)}</span><span class="cnt">${tp.count}</span></div>`;
@@ -1969,10 +1982,10 @@ class HaAutoWikiPanel extends Base {
     if (tree.tech.length) html += group("tech", "mdi:wrench", this.t("tree_tech"), tree.tech.map((it) => row(it, iconFor("index"))).join(""), tree.tech.some((it) => it.path === cur), false);
     list.className = "tree";
     list.innerHTML = html;
+    if (changed) this._savePrefs();
     const toggle = (id) => {
-      this._open_topics = this._open_topics || new Set();
-      if (this._open_topics.has(id)) this._open_topics.delete(id);
-      else this._open_topics.add(id);
+      this._prefs.topics[id] = this._prefs.topics[id] !== true;
+      this._savePrefs();
       this._renderTree();
     };
     list.querySelector("[data-newpage]")?.addEventListener("click", () => this._newPage());
@@ -1992,7 +2005,7 @@ class HaAutoWikiPanel extends Base {
           toggle(id); // Aufklappen navigiert nie
           return;
         }
-        if (id) this._open_topics = (this._open_topics || new Set()).add(id);
+        if (id) { this._prefs.topics[id] = true; this._savePrefs(); }
         if (el.dataset.path) this._open(el.dataset.path);
       })
     );
@@ -2631,5 +2644,5 @@ if (typeof customElements !== "undefined") {
   customElements.define("ha-auto-wiki-panel", HaAutoWikiPanel);
 }
 if (typeof module !== "undefined") {
-  module.exports = { setupSteps, applyFormat, effectiveHidden, TECH_SECTIONS, glossarize, previewHtml, buildTree, applyOrder, moveSection, moveBefore, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
+  module.exports = { resolveOpen, setupSteps, applyFormat, effectiveHidden, TECH_SECTIONS, glossarize, previewHtml, buildTree, applyOrder, moveSection, moveBefore, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
 }
