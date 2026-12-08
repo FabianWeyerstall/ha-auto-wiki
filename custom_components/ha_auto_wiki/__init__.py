@@ -56,6 +56,7 @@ from .history import HISTORY_KEY, HISTORY_VERSION, diff, fingerprint, merge_log
 from .i18n import TEXTS, Translator
 from .renderer_markdown import MarkdownRenderer, Page
 from .custom_pages import CustomPage, CustomPageError, clean_fields, delete_custom_page, load_custom_pages, unique_path, write_custom_page
+from .project_log import PROJECT_CATEGORY, apply_entry, find_project, is_project_page
 from .setup_wizard import apply_emergency_answers, emergency_sections, progress, template_questions
 from .storage import NoteError, Redactor, current_section, has_real_notes, load_secret_values, save_note_file, write_pages
 
@@ -471,6 +472,38 @@ class WikiManager:
             page = await self._custom_op(job)
         self.custom[path] = page
         await self.async_rebuild()
+
+    async def async_project_log(self, project: str, text: str, *, version: str = "", why: str = "", author: str = "", summary: str = "",
+                                status: str = "", parts: list[str] | None = None, source: str = "claude") -> dict[str, Any]:
+        """Verlaufseintrag oben an eine Projektseite anhängen; die Seite wird bei Bedarf angelegt (Kategorie „Projekte“)."""
+        base = str(self.output_dir)
+        lang = self.language if self.language in PROJECT_CATEGORY else "en"
+        today = dt_util.now().strftime("%Y-%m-%d")
+        path = find_project(self.custom, project)
+        if path is not None and not is_project_page(self.custom[path].category):
+            raise HomeAssistantError("A custom page with this title exists but is not a project page; choose another project name.")
+        old = self.custom.get(path) if path else None
+
+        def job(redact: Any) -> tuple[CustomPage, bool]:
+            fields = [redact(_x) for _x in (text, version, why, author, summary, status)]
+            body = apply_entry(old.body if old else None, lang=lang, date=today, text=fields[0], version=fields[1], why=fields[2],
+                               author=fields[3] or ("Claude" if source == "claude" else ""), summary=fields[4], status=fields[5],
+                               parts=[redact(x) for x in parts or []])
+            t, b, c, lbl = clean_fields(old.title if old else project, body, old.category if old else PROJECT_CATEGORY[lang],
+                                        old.labels if old else [], redact)
+            if old:
+                page = CustomPage(old.path, t, b, c, lbl, old.by, old.created, today)
+                write_custom_page(base, page, must_exist=True)
+            else:
+                page = CustomPage(unique_path(base, t), t, b, c, lbl, "claude" if source == "claude" else "user", today, today)
+                write_custom_page(base, page, must_exist=False)
+            return page, old is None
+
+        async with self._lock:
+            page, created = await self._custom_op(job)
+        self.custom[page.path] = page
+        await self.async_rebuild()
+        return {"saved": True, "created": created, "path": page.path}
 
     async def async_delete_page(self, path: str, *, source: str = "user") -> None:
         old = self.custom.get(path)
