@@ -136,3 +136,39 @@ async def test_old_emergency_page_gets_new_sections_once(hass: HomeAssistant, tm
     assert "Wo sind die Passwörter?" in again and "Sicherungskasten im Keller" in again
     await manager.async_rebuild()
     assert page.read_text(encoding="utf-8").count("Wo sind die Passwörter?") == 1
+
+
+async def _log(hass, **data):
+    return await hass.services.async_call(DOMAIN, "project_log", data, blocking=True, return_response=True)
+
+
+async def test_project_log_creates_and_prepends(hass: HomeAssistant, tmp_path: Path):
+    await _rebuilt(hass, tmp_path)
+    r1 = await _log(hass, project="Garagensteuerung", text="Erste Version mit Laufzeit.", version="1", summary="Steuert das Tor.",
+                    parts=["[[Flurlicht]]"], why="Passwort: hunter2xyz")
+    assert r1["created"] is True
+    file = tmp_path / "wiki" / r1["path"]
+    page = parse(file.read_text(encoding="utf-8"), r1["path"])
+    assert page.category == "Projekte" and page.by == "claude" and "hunter2xyz" not in page.body
+    r2 = await _log(hass, project="garagensteuerung", text="Kontaktsensor statt Laufzeit.", version="2", status="Läuft stabil.", author="Gemini")
+    assert r2["created"] is False and r2["path"] == r1["path"]
+    body = parse(file.read_text(encoding="utf-8"), r1["path"]).body
+    assert "Steuert das Tor." in body and "- [[Flurlicht]]" in body and "Läuft stabil." in body
+    assert "**Version:** 2" in body and "**Version:** 1" not in body
+    log = body.split("## Verlauf")[1]
+    assert log.index("Kontaktsensor") < log.index("Erste Version") and "Gemini" in log
+    await _log(hass, project="Garagensteuerung", text="Nur Notiz.")
+    assert "Läuft stabil." in parse(file.read_text(encoding="utf-8"), r1["path"]).body  # Stand bleibt
+
+
+async def test_project_log_appends_to_hand_written_project_but_not_other_pages(hass: HomeAssistant, tmp_path: Path):
+    await _rebuilt(hass, tmp_path)
+    r = await hass.services.async_call(DOMAIN, "create_page", {"title": "Bewässerung", "text": "Alt.", "category": "Projekte"},
+                                       blocking=True, return_response=True)
+    manager = hass.data[DOMAIN][next(iter(hass.data[DOMAIN]))]
+    manager.custom[r["path"]].by = "user"
+    await _log(hass, project="Bewässerung", text="Regenpause eingebaut.")
+    assert "Regenpause eingebaut." in (tmp_path / "wiki" / r["path"]).read_text(encoding="utf-8")
+    await hass.services.async_call(DOMAIN, "create_page", {"title": "Wechselrichter", "text": "Text", "category": "Technik"}, blocking=True, return_response=True)
+    with pytest.raises(HomeAssistantError):
+        await _log(hass, project="Wechselrichter", text="Eintrag")
