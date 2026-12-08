@@ -155,6 +155,22 @@ def test_preview_renders_markdown_and_wikilinks():
     assert "<h2" in html and "<strong>Licht</strong>" in html and "<b>x</b>" not in html
 
 
+def test_format_toolbar_applies_markdown():
+    out = _node(r'''const f=m.applyFormat;
+      console.log(JSON.stringify([f("Hallo Welt",6,10,"bold"), f("**Welt**",0,8,"bold"), f("a",1,1,"italic"),
+        f("Eins\nZwei",0,8,"h"), f("## Eins",0,7,"h"), f("x\ny",0,3,"list"), f("- x\n- y",0,7,"list"),
+        f("Text",0,4,"note"), f("> [!NOTE]\n> Text",0,16,"note"), f("Seite",0,5,"link"), f("ab",1,1,"nix")]))''')
+    r = json.loads(out)
+    assert r[0] == {"text": "Hallo **Welt**", "start": 8, "end": 12}
+    assert r[1]["text"] == "Welt"
+    assert r[2]["text"] == "a*kursiv*"
+    assert r[3]["text"] == "## Eins\n## Zwei" and r[4]["text"] == "Eins"
+    assert r[5]["text"] == "- x\n- y" and r[6]["text"] == "x\ny"
+    assert r[7]["text"] == "> [!NOTE]\n> Text" and r[8]["text"] == "Text"
+    assert r[9]["text"] == "[Seite](https://)" and r[9]["start"] == 8
+    assert r[10]["text"] == "ab"
+
+
 def test_simple_mode_hides_technical_sections():
     out = _node(r'''console.log(JSON.stringify([m.effectiveHidden(["notizen"], true, ["x"]), m.effectiveHidden(["notizen"], false, ["x"])]))''')
     simple, full = json.loads(out)
