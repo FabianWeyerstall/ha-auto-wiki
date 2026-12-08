@@ -10,6 +10,13 @@ Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2
 
 **English**
 - Project pages with a history for big self-built systems (garage control, irrigation …): new service and tool `ha_auto_wiki.project_log` / `wiki_project_log`. Claude or Gemini records via MCP what was done when (optional version, reason, author, description, state, parts involved). The page (category "Projects") is created on demand, new entries go on top, old ones stay unchanged. Stored like custom pages: survives restarts and regeneration.
+## 0.9.4
+
+**Deutsch**
+- Seitenleiste: Themen und Oberpunkte, in denen man gerade ist, ließen sich nicht einklappen (sie klappten sofort wieder auf). Jetzt klappt ein Bereich nur beim Wechsel der Seite von selbst auf; Einklappen bleibt danach bestehen, auch wenn die App verlassen und wieder geöffnet wird (iPhone). Der Zustand der Themen wird gespeichert.
+
+**English**
+- Sidebar: groups and topics containing the current page could not be collapsed (they re-opened immediately). Now a section only opens by itself when you navigate to a page; collapsing it afterwards sticks, also after leaving and re-opening the app (iPhone). Topic state is now saved.
 
 ## 0.9.3
 
