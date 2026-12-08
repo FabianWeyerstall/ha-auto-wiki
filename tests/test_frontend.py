@@ -183,3 +183,8 @@ def test_confidence_dots_are_css_shapes_not_text():
     assert "●" not in out and "◐" not in out and "○" not in out
     assert out.count('class="cdot cd-high"') == 2 and 'cd-medium' in out and 'cd-low' in out
     assert 'class="ltile"><div class="lthead"><span class="cdot cd-high"' in out
+
+
+def test_setup_wizard_has_steps_and_texts_in_both_languages():
+    out = _node(r'''console.log(JSON.stringify([m.setupSteps([{},{}],[1]), m.setupSteps([],[]), Object.keys(m.UI.de).filter(k=>k.startsWith("setup_")&&!m.UI.en[k])]))''')
+    assert json.loads(out) == [["who", "idea", "em:0", "em:1", "labels", "summary"], ["who", "idea", "summary"], []]

@@ -56,6 +56,7 @@ from .history import HISTORY_KEY, HISTORY_VERSION, diff, fingerprint, merge_log
 from .i18n import TEXTS, Translator
 from .renderer_markdown import MarkdownRenderer, Page
 from .custom_pages import CustomPage, CustomPageError, clean_fields, delete_custom_page, load_custom_pages, unique_path, write_custom_page
+from .setup_wizard import apply_emergency_answers, emergency_sections, progress, template_questions
 from .storage import NoteError, Redactor, current_section, has_real_notes, load_secret_values, save_note_file, write_pages
 
 _LOGGER = logging.getLogger(__name__)
@@ -218,35 +219,78 @@ class WikiManager:
         await self.ai_cache.async_save()
         self.schedule()
 
-    async def async_setup_assistant(self, *, audience: str, who: str = "", idea: str = "", helper: str = "", skip: bool = False) -> None:
-        """Einrichtungsassistent: Zielgruppe, Idee und Ansprechperson ins Wiki schreiben (oder überspringen)."""
+    def _emergency_page(self) -> CustomPage | None:
+        title = Translator(self.language)("em_title")
+        return next((p for p in self.custom.values() if p.title == title), None)
+
+    def _em_questions(self) -> dict[str, str]:
+        tr = Translator(self.language)
+        return template_questions(tr("em_body"), tr("em_extra"))
+
+    def setup_state(self) -> dict[str, Any]:
+        """Vorbefüllung und Stand für den Einrichtungsassistenten (nur für Admins)."""
+        page = self._emergency_page()
+        sections = emergency_sections(page.body, self._em_questions()) if page else []
+        big = next((p for p in self.pages if p.path == "overview/big-picture.md"), None)
+        placeholders = tuple(TEXTS[lang]["ov_vision_placeholder"] for lang in TEXTS)
+        vision = (current_section(big.text, "vision") or "").strip() if big else ""
+        note_ph = tuple(TEXTS[lang]["notes_placeholder"] for lang in TEXTS)
+        missing = [{"path": p.path, "title": p.title} for p in self.pages
+                   if p.kind in ("automation", "script") and not has_real_notes(p.text, note_ph)]
+        return {
+            "answers": self.hist.get("setup_answers", {}),
+            "emergency_path": page.path if page else "",
+            "emergency": sections,
+            "progress": progress(sections, missing, bool(vision) and vision not in placeholders),
+        }
+
+    async def async_setup_assistant(self, *, audience: str, who: str = "", idea: str = "", helper: str = "",
+                                    emergency: dict[str, str] | None = None, skip: bool = False) -> None:
+        """Einrichtungsassistent: Zielgruppe und Idee in „Idee und Vision“, Antworten in die Notfallseite.
+
+        Wiederholtes Speichern ersetzt den früheren Text, es wird nichts doppelt angehängt.
+        """
         if skip:
-            self.hist["setup"] = "skipped"
+            self.hist["setup"] = self.hist.get("setup") if self.hist.get("setup") == "done" else "skipped"
             await self._hist_save()
             return
         tr = Translator(self.language)
         if audience not in ("family", "survivors", "successor", "me"):
             raise HomeAssistantError("Invalid audience")
-        who, idea, helper = who.strip()[:200], idea.strip()[:2000], helper.strip()[:300]
+        who, idea = who.strip()[:200], idea.strip()[:2000]
         lines = [tr("setup_for", who=tr("setup_aud_" + audience) + (f" ({who})" if who else ""))]
         if idea:
             lines += ["", idea]
         big = next((p for p in self.pages if p.path == "overview/big-picture.md"), None)
         existing = (current_section(big.text, "vision") or "").strip() if big else ""
-        text = "\n".join(lines)
-        if existing and existing not in tuple(TEXTS[lang]["ov_vision_placeholder"] for lang in TEXTS):
-            text = existing + "\n\n" + text
+        block = "\n".join(lines)
+        previous = (self.hist.get("setup_block") or "").strip()
+        if previous and previous in existing:
+            text = existing.replace(previous, block, 1)  # Wiederholung ersetzt den früheren Text
+        elif existing and existing not in tuple(TEXTS[lang]["ov_vision_placeholder"] for lang in TEXTS):
+            text = existing + "\n\n" + block
+        else:
+            text = block
         await self.async_save_note("overview/big-picture.md", text, section="vision", mode="replace", source="user")
-        if helper:
-            for page in list(self.custom.values()):
-                if page.title == tr("em_title") and tr("em_helper_placeholder") in page.body:
-                    await self.async_update_page(page.path, body=page.body.replace(tr("em_helper_placeholder"), helper))
-                    break
+        answers = {str(k)[:200]: str(v)[:2000] for k, v in (emergency or {}).items()}
+        page = self._emergency_page()
+        questions = self._em_questions()
+        if page and helper.strip():
+            call = next((h for h, q in questions.items() if tr("em_helper_placeholder").endswith(q)), None)
+            if call:
+                answers.setdefault(call, helper.strip()[:300])
+        if page and answers:
+            prefix = tr("em_helper_placeholder").split(":", 1)[0] + ":"
+            body = apply_emergency_answers(page.body, answers, questions, prefix)
+            if body != page.body:
+                await self.async_update_page(page.path, body=body)
+        self.hist["setup_block"] = block
+        self.hist["setup_answers"] = {"audience": audience, "who": who, "idea": idea}
         self.hist["setup"] = "done"
         await self._hist_save()
 
     async def _hist_save(self) -> None:
-        keys = ("hashes", "log", "since", "emergency_seeded", "notes_ts", "setup", "version", "emergency_v", "backup")
+        keys = ("hashes", "log", "since", "emergency_seeded", "notes_ts", "setup", "version", "emergency_v", "backup", "setup_block", "setup_answers")
         await self._hist_store.async_save({k: self.hist[k] for k in keys if k in self.hist})
 
     def _mark_outdated_notes(self, pages: list[Page], placeholders: tuple[str, ...]) -> None:
@@ -714,6 +758,7 @@ async def ws_set_label(hass: HomeAssistant, connection: websocket_api.ActiveConn
     vol.Optional("who", default=""): vol.All(str, vol.Length(max=200)),
     vol.Optional("idea", default=""): vol.All(str, vol.Length(max=2000)),
     vol.Optional("helper", default=""): vol.All(str, vol.Length(max=300)),
+    vol.Optional("emergency", default={}): vol.All({vol.All(str, vol.Length(max=200)): vol.All(str, vol.Length(max=2000))}, vol.Length(max=30)),
 })
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -724,7 +769,7 @@ async def ws_setup(hass: HomeAssistant, connection: websocket_api.ActiveConnecti
         connection.send_error(msg["id"], "not_loaded", "Auto Wiki is not set up")
         return
     try:
-        await managers[0].async_setup_assistant(audience=msg["audience"], who=msg["who"], idea=msg["idea"], helper=msg["helper"], skip=msg["skip"])
+        await managers[0].async_setup_assistant(audience=msg["audience"], who=msg["who"], idea=msg["idea"], helper=msg["helper"], emergency=msg["emergency"], skip=msg["skip"])
     except HomeAssistantError as err:
         connection.send_error(msg["id"], "setup_failed", str(err))
         return
@@ -865,6 +910,7 @@ def ws_get_data(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
             "graph": manager.graph,
             "unlabeled": manager.unlabeled if is_admin else [],
             "setup": manager.hist.get("setup", "") if is_admin else "done",
+            "setup_state": manager.setup_state() if is_admin else {},
             "labels": sorted(item.name for item in lr.async_get(hass).async_list_labels()),
             "placeholders": {
                 "notes": [TEXTS[lang]["notes_placeholder"] for lang in TEXTS],
