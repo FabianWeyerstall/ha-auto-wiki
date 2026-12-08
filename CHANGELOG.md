@@ -3,6 +3,14 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.9.2
+
+**Deutsch**
+- Im Panel (unten) und im README steht jetzt, dass das Wiki bei jedem Neustart und nach Änderungen automatisch neu erstellt wird und was dabei erhalten bleibt.
+
+**English**
+- The panel (at the bottom) and the README now say that the wiki is rebuilt automatically on every restart and after changes, and what is kept.
+
 ## 0.9.1
 
 **Deutsch**

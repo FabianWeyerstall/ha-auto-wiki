@@ -30,7 +30,7 @@ const UI = {
     empty: "Noch keine Seiten. Das Wiki wird kurz nach dem Start erzeugt.",
     no_results: "Keine Treffer.",
     results: "Treffer",
-    generated: "Stand",
+    generated: "Stand", auto_hint: "Das Wiki wird bei jedem Neustart von Home Assistant und nach jeder Änderung an Automationen, Skripten, Dashboards oder Geräten automatisch neu erstellt. Deine Notizen, „Idee und Vision“, die Notfallseite und eigene Seiten bleiben dabei erhalten.",
     error: "Fehler beim letzten Lauf",
     back: "Zurück", menu: "Menü", setup_saved: "Gespeichert.",
     open_ha: "In Home Assistant öffnen",
@@ -110,7 +110,7 @@ const UI = {
     empty: "No pages yet. The wiki is generated shortly after startup.",
     no_results: "No results.",
     results: "results",
-    generated: "As of",
+    generated: "As of", auto_hint: "The wiki is rebuilt automatically on every Home Assistant restart and after every change to automations, scripts, dashboards or devices. Your notes, \"Idea and vision\", the emergency page and custom pages are kept.",
     error: "Error in last run",
     back: "Back", menu: "Menu", setup_saved: "Saved.",
     open_ha: "Open in Home Assistant",
@@ -913,6 +913,7 @@ const STYLE = `
   .btn ha-icon { --mdc-icon-size:18px; }
   .btn[disabled] { opacity:.5; cursor:default; }
   .meta { font-size:12px; color:var(--secondary-text-color); padding:8px 4px; }
+  .meta .autohint { margin-top:4px; }
   .banner { margin:8px 0; }
   article { line-height:1.55; font-size:var(--ha-font-size-m, 14px); }
   article h1 { font-size:var(--ha-font-size-3xl, 28px); font-weight:400; margin:16px 0 8px; }
@@ -2067,7 +2068,12 @@ class HaAutoWikiPanel extends Base {
     if (d.generated_at) bits.push(`${this.t("generated")}: ${d.generated_at}`);
     if (d.version) bits.push(`Auto Wiki v${d.version}`);
     if (d.backup && d.backup.enabled) bits.push(d.backup.error ? `⚠ ${this.t("backup_failed")}` : d.backup.ts ? `${this.t("backup_last")}: ${String(d.backup.ts).slice(0, 10)}` : this.t("backup_none"));
-    this.$("#meta").textContent = bits.join(" · ");
+    const meta = this.$("#meta");
+    meta.textContent = bits.join(" · ");
+    const hint = document.createElement("div");
+    hint.className = "autohint";
+    hint.textContent = this.t("auto_hint");
+    meta.appendChild(hint);
   }
 
   _setupStepList() {

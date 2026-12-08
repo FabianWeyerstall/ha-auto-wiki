@@ -20,6 +20,9 @@ Auto Wiki erzeugt aus deiner Home-Assistant-Installation ein **verständliches, 
 
 _English: Auto Wiki turns your Home Assistant setup into a self-updating Markdown wiki with plain-language explanations of automations, scripts and dashboards. German and English output._
 
+> **Gut zu wissen:** Das Wiki wird bei jedem Neustart von Home Assistant und nach jeder Änderung an Automationen, Skripten, Dashboards oder Geräten automatisch neu erstellt. Deine Notizen, „Idee und Vision“, die Notfallseite und eigene Seiten bleiben dabei erhalten.
+> _The wiki is rebuilt automatically on every restart and after every change; your notes, vision, emergency page and custom pages are kept._
+
 ## Was drin ist
 
 | Bereich | Was das Wiki zeigt |
