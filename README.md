@@ -1,6 +1,13 @@
+<p align="center"><img src="custom_components/ha_auto_wiki/brand/logo@2x.png" alt="Auto Wiki" width="128"></p>
+
 # Auto Wiki für Home Assistant (`ha_auto_wiki`)
 
-> **Status: erster Entwurf (0.1.0).** Ein Blueprint zum Ausprobieren und gemeinsamen Weiterentwickeln, keine fertige Version.
+[![HACS Custom](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://hacs.xyz)
+[![Release](https://img.shields.io/github/v/release/FabianWeyerstall/ha-auto-wiki)](https://github.com/FabianWeyerstall/ha-auto-wiki/releases)
+[![Validate](https://github.com/FabianWeyerstall/ha-auto-wiki/actions/workflows/validate.yml/badge.svg)](https://github.com/FabianWeyerstall/ha-auto-wiki/actions/workflows/validate.yml)
+[![Lizenz: MIT](https://img.shields.io/github/license/FabianWeyerstall/ha-auto-wiki)](LICENSE)
+
+> **Status: Vorabversion (0.x).** Wird aktiv weiterentwickelt; Rückmeldungen sind willkommen ([Issues](https://github.com/FabianWeyerstall/ha-auto-wiki/issues)).
 
 Auto Wiki erzeugt aus deiner Home-Assistant-Installation ein **verständliches, selbstaktualisierendes Wiki**, damit jemand anderes (oder du in einem Jahr) versteht, was die Installation macht und wie man sie weiterführt. Alles läuft **100 % lokal**, standardmäßig ohne KI/LLM zur Laufzeit (optional zuschaltbar, siehe unten): Die Texte entstehen deterministisch aus den Registries und den geladenen Konfigurationen.
 
