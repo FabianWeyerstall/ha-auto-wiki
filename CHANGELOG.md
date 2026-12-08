@@ -3,6 +3,16 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.9.3
+
+**Deutsch**
+- Neuer Dienst und neues Werkzeug „Was hat sich geändert?“ (`ha_auto_wiki.changes` bzw. `wiki_changes`): zeigt Claude, was noch eine KI-Erklärung braucht (höchstens 50 pro Aufruf) und welche Seiten zuletzt neu, geändert oder entfernt wurden. Funktioniert auch ohne KI-Erklärungen. Gespeicherte Erklärungen und Notizen bleiben erhalten.
+- Anleitung: fertiger Kurzbefehl „Update das Wiki, höchstens 50 Seiten auf einmal“ zum Kopieren.
+
+**English**
+- New service and tool "What changed?" (`ha_auto_wiki.changes` / `wiki_changes`): shows Claude what still needs an AI explanation (at most 50 per call) and which pages were added, changed or removed lately. Works without AI explanations too. Stored explanations and notes are kept.
+- Guide: ready-made short command "Update the wiki, at most 50 pages at once" to copy.
+
 ## 0.9.2
 
 **Deutsch**
