@@ -196,3 +196,11 @@ def test_sidebar_group_with_current_page_can_be_collapsed():
     assert json.loads(out) == [True, False, False, True, True]
     src = PANEL.read_text(encoding="utf-8")
     assert "hasCurrent ||" not in src and "|| curKids(tp)" not in src
+
+
+def test_sidebar_state_is_persisted_and_not_forced_after_reload():
+    src = PANEL.read_text(encoding="utf-8")
+    assert "_open_topics" not in src  # Zustand liegt in den gespeicherten Einstellungen (localStorage)
+    assert "this._revealed = this._current" in src
+    out = _node(r'''console.log(JSON.stringify(Object.keys(m).includes("resolveOpen")))''')
+    assert json.loads(out) is True
