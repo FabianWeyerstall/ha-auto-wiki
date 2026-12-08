@@ -188,3 +188,11 @@ def test_confidence_dots_are_css_shapes_not_text():
 def test_setup_wizard_has_steps_and_texts_in_both_languages():
     out = _node(r'''console.log(JSON.stringify([m.setupSteps([{},{}],[1]), m.setupSteps([],[]), Object.keys(m.UI.de).filter(k=>k.startsWith("setup_")&&!m.UI.en[k])]))''')
     assert json.loads(out) == [["who", "idea", "em:0", "em:1", "labels", "summary"], ["who", "idea", "summary"], []]
+
+
+def test_sidebar_group_with_current_page_can_be_collapsed():
+    out = _node(r'''console.log(JSON.stringify([m.resolveOpen(undefined,false,true), m.resolveOpen(undefined,false,false), m.resolveOpen(false,false,true), m.resolveOpen(true,false,false), m.resolveOpen(false,true,true)]))''')
+    # Standard greift nur ohne Eintrag; ein gespeichertes "zu" gilt auch fuer den Bereich der aktuellen Seite; nur reveal erzwingt "auf"
+    assert json.loads(out) == [True, False, False, True, True]
+    src = PANEL.read_text(encoding="utf-8")
+    assert "hasCurrent ||" not in src and "|| curKids(tp)" not in src
