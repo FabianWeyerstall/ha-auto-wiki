@@ -134,6 +134,20 @@
         }
       }
     },
+    "changes": {
+      "name": "Was hat sich geändert?",
+      "description": "Listet, was noch eine KI-Erklärung braucht und welche Wiki-Seiten zuletzt neu, geändert oder entfernt wurden. Gespeicherte Erklärungen und Notizen bleiben erhalten.",
+      "fields": {
+        "limit": {
+          "name": "Limit",
+          "description": "Maximale Anzahl (bis 50)."
+        },
+        "since": {
+          "name": "Seit",
+          "description": "Nur Änderungen ab diesem Zeitpunkt, z. B. 2026-12-01 oder 2026-12-01 18:00."
+        }
+      }
+    },
     "pending_explanations": {
       "name": "Offene Erklärungen auflisten",
       "description": "Listet Automationen/Skripte ohne aktuelle KI-Erklärung.",

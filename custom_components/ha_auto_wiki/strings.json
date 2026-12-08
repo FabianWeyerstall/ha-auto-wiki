@@ -134,6 +134,20 @@
         }
       }
     },
+    "changes": {
+      "name": "What changed?",
+      "description": "Lists what still needs an AI explanation and which wiki pages were added, changed or removed lately. Stored explanations and notes stay.",
+      "fields": {
+        "limit": {
+          "name": "Limit",
+          "description": "Maximum number of entries (up to 50)."
+        },
+        "since": {
+          "name": "Since",
+          "description": "Only changes from this time on, e.g. 2026-12-01 or 2026-12-01 18:00."
+        }
+      }
+    },
     "pending_explanations": {
       "name": "List pending explanations",
       "description": "Lists automations/scripts without a current AI explanation.",
