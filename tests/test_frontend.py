@@ -160,3 +160,10 @@ def test_simple_mode_hides_technical_sections():
     simple, full = json.loads(out)
     assert "technische-details" in simple and "eigenheiten" in simple and "notizen" in simple and "x" in simple
     assert full == ["notizen"]
+
+
+def test_confidence_dots_are_css_shapes_not_text():
+    out = _node(r'''console.log(m.renderMarkdown("- ● [Pool](a.md) – 9 Automationen\n- ◐ [Heizung](b.md) – 1\n\nText (●) (◐) (○)"))''')
+    assert "●" not in out and "◐" not in out and "○" not in out
+    assert out.count('class="cdot cd-high"') == 2 and 'cd-medium' in out and 'cd-low' in out
+    assert 'class="ltile"><div class="lthead"><span class="cdot cd-high"' in out
