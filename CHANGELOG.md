@@ -3,6 +3,14 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.8.2
+
+**Deutsch**
+- Formatierungsleiste über dem Textfeld, beim Bearbeiten von Notizen und eigenen Seiten: Überschrift, Fett, Kursiv, Liste, Link und Hinweisbox. Ein Tipp setzt das Markdown um die markierte Stelle, ein zweiter Tipp nimmt es wieder weg. Große Tasten für Touch, auf dem Handy nur mit Symbolen. Die Vorschau gibt es weiter.
+
+**English**
+- Formatting bar above the text field when editing notes and custom pages: heading, bold, italic, list, link and callout box. One tap adds the Markdown around the selection, a second tap removes it. Large touch targets, icons only on phones. The preview is unchanged.
+
 ## 0.8.1
 
 **Deutsch**

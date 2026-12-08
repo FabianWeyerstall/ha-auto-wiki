@@ -20,7 +20,7 @@ const UI = {
     glossary: "Glossar",
     custom: "Eigene Seiten", k_page: "Eigene Seite",
     export: "Wiki als ZIP exportieren", setup_title: "Einrichtungsassistent", setup_intro: "Drei kurze Fragen, damit das Wiki auch später jemand versteht. Du kannst alles später ändern.", setup_q_who: "Wer soll das Wiki später verstehen können?", setup_q_names: "Wer genau? (optional, z. B. Namen)", setup_q_idea: "Wozu ist das System da? (optional, in eigenen Worten)", setup_q_helper: "Wer hilft bei Problemen? (Name und Telefonnummer, optional)", setup_labels_hint: "Tipp: Am meisten hilft es später, wenn Automationen und Geräte in Home Assistant Labels und Bereiche haben. Siehe unten „So bleibt das Wiki verständlich“.", setup_save: "Speichern", setup_later: "Später",
-    setup_aud_family: "Meine Familie", setup_aud_survivors: "Hinterbliebene, falls mir etwas passiert", setup_aud_successor: "Wer das Haus später übernimmt", setup_aud_me: "Ich selbst, in einem Jahr", redacted_note: "{n} Stelle(n) wurden als mögliches Geheimnis (Passwort, Token …) durch *** ersetzt. Bitte prüfen, ob dabei ein normaler Text getroffen wurde.", mode_simple: "Einfache Ansicht (Technik ausgeblendet)", mode_all: "Alle Details sichtbar", backup_last: "Letzte Kopie außerhalb von HA", backup_failed: "Kopie außerhalb von HA fehlgeschlagen (Details im Log)", backup_none: "Kopie außerhalb von HA noch nicht erstellt", gl_more: "Im Glossar nachlesen", note_check_title: "Notiz prüfen?", note_check_text: "Diese Seite hat sich am {ts} geändert, nach deiner letzten Notiz. Stimmt die Notiz noch?", note_check_ok: "Notiz passt noch", cp_preview: "Vorschau", cp_new: "Neue Seite", cp_edit: "Seite bearbeiten", cp_hint: "Für Wissen, das nirgends automatisch erfasst wird: Eigenheiten, Zugangswege, Anleitungen. Schreibe in Markdown. Verweise auf andere Wiki-Seiten schreibst du als [[Titel]]. Passwörter bitte nicht eintragen, sie werden beim Speichern geschwärzt, soweit erkennbar.",
+    setup_aud_family: "Meine Familie", setup_aud_survivors: "Hinterbliebene, falls mir etwas passiert", setup_aud_successor: "Wer das Haus später übernimmt", setup_aud_me: "Ich selbst, in einem Jahr", redacted_note: "{n} Stelle(n) wurden als mögliches Geheimnis (Passwort, Token …) durch *** ersetzt. Bitte prüfen, ob dabei ein normaler Text getroffen wurde.", mode_simple: "Einfache Ansicht (Technik ausgeblendet)", mode_all: "Alle Details sichtbar", backup_last: "Letzte Kopie außerhalb von HA", backup_failed: "Kopie außerhalb von HA fehlgeschlagen (Details im Log)", backup_none: "Kopie außerhalb von HA noch nicht erstellt", gl_more: "Im Glossar nachlesen", note_check_title: "Notiz prüfen?", note_check_text: "Diese Seite hat sich am {ts} geändert, nach deiner letzten Notiz. Stimmt die Notiz noch?", note_check_ok: "Notiz passt noch", fmt_label: "Formatierung", fmt_h: "Überschrift", fmt_bold: "Fett", fmt_italic: "Kursiv", fmt_list: "Liste", fmt_link: "Link", fmt_note: "Hinweis", cp_preview: "Vorschau", cp_new: "Neue Seite", cp_edit: "Seite bearbeiten", cp_hint: "Für Wissen, das nirgends automatisch erfasst wird: Eigenheiten, Zugangswege, Anleitungen. Schreibe in Markdown. Verweise auf andere Wiki-Seiten schreibst du als [[Titel]]. Passwörter bitte nicht eintragen, sie werden beim Speichern geschwärzt, soweit erkennbar.",
     cp_title_label: "Titel", cp_category: "Kategorie (optional)", cp_labels: "Themen-Labels, durch Komma getrennt (optional)", cp_text: "Text (Markdown)",
     cp_save: "Speichern", cp_cancel: "Abbrechen", cp_delete: "Seite löschen", cp_delete_confirm: "Wirklich löschen? Das lässt sich nicht rückgängig machen.",
     cp_title_missing: "Bitte einen Titel eingeben.", cp_none: "Noch keine eigenen Seiten.",
@@ -100,7 +100,7 @@ const UI = {
     glossary: "Glossary",
     custom: "Custom pages", k_page: "Custom page",
     export: "Export wiki as ZIP", setup_title: "Setup assistant", setup_intro: "Three short questions so that someone can still understand the wiki later. You can change everything afterwards.", setup_q_who: "Who should be able to understand this wiki later?", setup_q_names: "Who exactly? (optional, e.g. names)", setup_q_idea: "What is the system for? (optional, in your own words)", setup_q_helper: "Who helps when something goes wrong? (name and phone number, optional)", setup_labels_hint: "Tip: it helps most if automations and devices in Home Assistant have labels and areas. See \"How to keep the wiki understandable\" below.", setup_save: "Save", setup_later: "Later",
-    setup_aud_family: "My family", setup_aud_survivors: "My survivors, in case something happens to me", setup_aud_successor: "Whoever takes over the house later", setup_aud_me: "Myself, a year from now", redacted_note: "{n} place(s) were replaced by *** as a possible secret (password, token …). Please check whether normal text was affected.", mode_simple: "Simple view (technical parts hidden)", mode_all: "All details visible", backup_last: "Last copy outside HA", backup_failed: "Copy outside HA failed (see log)", backup_none: "Copy outside HA not created yet", gl_more: "Read more in the glossary", note_check_title: "Check your note?", note_check_text: "This page changed on {ts}, after your last note. Is the note still correct?", note_check_ok: "Note is still correct", cp_preview: "Preview", cp_new: "New page", cp_edit: "Edit page", cp_hint: "For knowledge that is not captured automatically: quirks, access routes, how-tos. Write Markdown. Link to other wiki pages with [[Title]]. Please do not enter passwords; they are redacted on save where recognisable.",
+    setup_aud_family: "My family", setup_aud_survivors: "My survivors, in case something happens to me", setup_aud_successor: "Whoever takes over the house later", setup_aud_me: "Myself, a year from now", redacted_note: "{n} place(s) were replaced by *** as a possible secret (password, token …). Please check whether normal text was affected.", mode_simple: "Simple view (technical parts hidden)", mode_all: "All details visible", backup_last: "Last copy outside HA", backup_failed: "Copy outside HA failed (see log)", backup_none: "Copy outside HA not created yet", gl_more: "Read more in the glossary", note_check_title: "Check your note?", note_check_text: "This page changed on {ts}, after your last note. Is the note still correct?", note_check_ok: "Note is still correct", fmt_label: "Formatting", fmt_h: "Heading", fmt_bold: "Bold", fmt_italic: "Italic", fmt_list: "List", fmt_link: "Link", fmt_note: "Callout", cp_preview: "Preview", cp_new: "New page", cp_edit: "Edit page", cp_hint: "For knowledge that is not captured automatically: quirks, access routes, how-tos. Write Markdown. Link to other wiki pages with [[Title]]. Please do not enter passwords; they are redacted on save where recognisable.",
     cp_title_label: "Title", cp_category: "Category (optional)", cp_labels: "Topic labels, comma separated (optional)", cp_text: "Text (Markdown)",
     cp_save: "Save", cp_cancel: "Cancel", cp_delete: "Delete page", cp_delete_confirm: "Really delete? This cannot be undone.",
     cp_title_missing: "Please enter a title.", cp_none: "No custom pages yet.",
@@ -799,6 +799,11 @@ const STYLE = `
   #glpop { position:absolute; z-index:5; max-width:300px; padding:10px 14px; background:var(--card-background-color); border:1px solid var(--divider-color); border-radius:10px; box-shadow:0 4px 16px rgba(0,0,0,.2); font-size:14px; }
   #glpop p { margin:4px 0 6px; }
   .setup { padding:8px 20px 16px; margin-bottom:12px; }
+  .fmtbar { display:flex; flex-wrap:wrap; gap:6px; margin:8px 0 4px; }
+  .fmtbtn { display:inline-flex; align-items:center; gap:6px; min-height:44px; padding:0 12px; border:1px solid var(--divider-color); border-radius:8px; background:var(--card-background-color); color:var(--primary-text-color); font:inherit; font-size:14px; cursor:pointer; }
+  .fmtbtn:hover { background:var(--secondary-background-color); }
+  .fmtbtn ha-icon { --mdc-icon-size:20px; }
+  @media (max-width:600px) { .fmtbtn span { display:none; } .fmtbtn { min-width:44px; justify-content:center; padding:0 10px; } }
   .pe-preview { min-height:120px; padding:8px 14px; border:1px dashed var(--divider-color); border-radius:8px; margin-top:4px; }
   .pageeditor textarea.note { width:100%; margin-top:4px; }
   .btn.danger { color:var(--error-color, #db4437); border-color:var(--error-color, #db4437); }
@@ -1039,6 +1044,47 @@ function glossarize(root, terms) {
     }
   }
   return count;
+}
+
+// Formatierungsleiste: setzt Markdown um die Auswahl im Textfeld. Reine Funktion, damit sie testbar bleibt.
+// Zeilen-Formate (Überschrift, Liste, Hinweis) wirken auf alle berührten Zeilen und werden beim zweiten Tippen entfernt.
+function applyFormat(text, start, end, kind) {
+  text = String(text);
+  start = Math.max(0, Math.min(start, text.length));
+  end = Math.max(start, Math.min(end, text.length));
+  const wrap = (mark, placeholder) => {
+    const sel = text.slice(start, end);
+    if (sel.length >= 2 * mark.length && sel.startsWith(mark) && sel.endsWith(mark)) {
+      const inner = sel.slice(mark.length, sel.length - mark.length);
+      return { text: text.slice(0, start) + inner + text.slice(end), start, end: start + inner.length };
+    }
+    const body = sel || placeholder;
+    return { text: text.slice(0, start) + mark + body + mark + text.slice(end), start: start + mark.length, end: start + mark.length + body.length };
+  };
+  if (kind === "bold") return wrap("**", "fett");
+  if (kind === "italic") return wrap("*", "kursiv");
+  if (kind === "link") {
+    const sel = text.slice(start, end) || "Text";
+    const head = text.slice(0, start) + "[" + sel + "](";
+    return { text: head + "https://)" + text.slice(end), start: head.length, end: head.length + 8 };
+  }
+  const prefixes = { h: "## ", list: "- " };
+  if (kind !== "note" && !prefixes[kind]) return { text, start, end };
+  const ls = text.lastIndexOf("\n", start - 1) + 1;
+  let le = text.indexOf("\n", end);
+  if (le < 0) le = text.length;
+  const lines = text.slice(ls, le).split("\n");
+  let out;
+  if (kind === "note") {
+    if (/^> \[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION)\]\s*$/i.test(lines[0])) out = lines.slice(1).map((l) => l.replace(/^> ?/, ""));
+    else out = ["> [!NOTE]", ...lines.map((l) => "> " + l)];
+  } else {
+    const re = kind === "h" ? /^#{1,6} / : /^[-*] /;
+    const all = lines.every((l) => !l.trim() || re.test(l));
+    out = lines.map((l) => (!l.trim() ? l : all ? l.replace(re, "") : prefixes[kind] + l.replace(re, "")));
+  }
+  const block = out.join("\n");
+  return { text: text.slice(0, ls) + block + text.slice(le), start: ls, end: ls + block.length };
 }
 
 function previewHtml(text) {
@@ -1296,7 +1342,8 @@ class HaAutoWikiPanel extends Base {
       if (a) this._scrollTo("#page", a.dataset.anchor);
     });
     on("#page", "click", (e) => {
-      if (e.target.closest("[data-pe-preview]")) this._togglePreview(e.target.closest("[data-pe-preview]"));
+      if (e.target.closest("[data-fmt]")) this._format(e.target.closest("[data-fmt]"));
+      else if (e.target.closest("[data-pe-preview]")) this._togglePreview(e.target.closest("[data-pe-preview]"));
       else if (e.target.closest("[data-pe-save]")) this._savePage();
       else if (e.target.closest("[data-pe-cancel]")) {
         this._pageEdit = null;
@@ -1582,16 +1629,30 @@ class HaAutoWikiPanel extends Base {
 
   _editorHtml(page) {
     const { section, text, error, busy } = this._edit;
-    const rich = typeof customElements !== "undefined" && customElements.get("ha-textarea");
-    const field = rich
-      ? `<ha-textarea id="note" rows="12" autogrow label="${esc(this.t("heading_" + section))}"></ha-textarea>`
-      : `<textarea id="note" class="note" rows="12" aria-label="${esc(this.t("heading_" + section))}"></textarea>`;
+    const field = `<textarea id="note" class="note" rows="12" aria-label="${esc(this.t("heading_" + section))}"></textarea>`;
     return `<div class="editor"><h2>${esc(this.t("heading_" + section))}</h2>
       <p class="hint">${esc(this.t("editor_hint"))}</p>
       ${error ? `<ha-alert alert-type="error" title="${esc(this.t("save_failed"))}">${esc(error)}</ha-alert>` : ""}
+      ${this._toolbarHtml("note")}
       ${field}
       <div class="actions"><button class="btn primary" data-save ${busy ? "disabled" : ""}>${esc(this.t(busy ? "saving" : "save"))}</button>
       <button class="btn" data-cancel ${busy ? "disabled" : ""}>${esc(this.t("cancel"))}</button></div></div>`;
+  }
+
+  _toolbarHtml(target) {
+    const items = [["h", "mdi:format-header-2", "fmt_h"], ["bold", "mdi:format-bold", "fmt_bold"], ["italic", "mdi:format-italic", "fmt_italic"], ["list", "mdi:format-list-bulleted", "fmt_list"], ["link", "mdi:link-variant", "fmt_link"], ["note", "mdi:information-outline", "fmt_note"]];
+    return `<div class="fmtbar" role="toolbar" aria-label="${esc(this.t("fmt_label"))}" data-fmt-for="${target}">${items.map(([k, ic, tk]) => `<button type="button" class="fmtbtn" data-fmt="${k}" title="${esc(this.t(tk))}" aria-label="${esc(this.t(tk))}">${this._icon(ic)}<span>${esc(this.t(tk))}</span></button>`).join("")}</div>`;
+  }
+
+  _format(btn) {
+    const bar = btn.closest("[data-fmt-for]");
+    const ta = bar && this.shadowRoot.querySelector("#" + bar.dataset.fmtFor);
+    if (!ta) return;
+    const r = applyFormat(ta.value, ta.selectionStart, ta.selectionEnd, btn.dataset.fmt);
+    ta.value = r.text;
+    ta.focus();
+    ta.setSelectionRange(r.start, r.end);
+    ta.dispatchEvent(new Event("input", { bubbles: true }));
   }
 
   _fillEditor() {
@@ -1699,6 +1760,7 @@ class HaAutoWikiPanel extends Base {
       <datalist id="pe-cats">${cats.map((c) => `<option value="${esc(c)}"></option>`).join("")}</datalist>
       <label class="pe-l">${esc(this.t("cp_labels"))}<input id="pe-labels" class="pe-in" list="pe-lbls" autocomplete="off"></label>
       <datalist id="pe-lbls">${labels.map((c) => `<option value="${esc(c)}"></option>`).join("")}</datalist>
+      ${this._toolbarHtml("pe-text")}
       <label class="pe-l">${esc(this.t("cp_text"))}<textarea id="pe-text" class="note" rows="16"></textarea></label>
       <div id="pe-preview" class="pe-preview article" hidden></div>
       <div class="actions">
@@ -2467,5 +2529,5 @@ if (typeof customElements !== "undefined") {
   customElements.define("ha-auto-wiki-panel", HaAutoWikiPanel);
 }
 if (typeof module !== "undefined") {
-  module.exports = { effectiveHidden, TECH_SECTIONS, glossarize, previewHtml, buildTree, applyOrder, moveSection, moveBefore, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
+  module.exports = { applyFormat, effectiveHidden, TECH_SECTIONS, glossarize, previewHtml, buildTree, applyOrder, moveSection, moveBefore, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
 }
