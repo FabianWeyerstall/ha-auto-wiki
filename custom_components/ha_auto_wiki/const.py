@@ -12,6 +12,7 @@ CONF_BACKUP_DIR = "backup_dir"
 CONF_READ_ACCESS = "read_access"
 CONF_ORPHAN_CLEANUP = "orphan_cleanup"
 ORPHAN_KEEP_DAYS = 30
+CONF_READ_SECRETS = "read_secrets"
 CONF_AI_ENABLED = "ai_enabled"
 CONF_AI_PROVIDER = "ai_provider"
 CONF_AI_API_KEY = "ai_api_key"

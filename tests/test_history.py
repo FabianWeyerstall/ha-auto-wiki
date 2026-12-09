@@ -367,3 +367,19 @@ def test_emergency_section_helpers_keep_custom_sections():
     out = apply_emergency_answers(body, {"A": "Antwort A", "B": "Neu B", "Fehlt": "x"}, q)
     assert out == "_Intro_\n\n## A\n\nAntwort A\n\n## Eigenes\n\nMein Text.\n\n## B\n\nNeu B\n"
     assert apply_emergency_answers(out, {"A": "Antwort A", "B": "Neu B"}, q) == out
+
+
+async def test_secrets_file_is_not_opened_when_switch_is_off(hass, tmp_path):
+    from unittest.mock import patch
+
+    from .test_notes import _rebuilt
+
+    manager = await _rebuilt(hass, tmp_path)
+    manager.read_secrets = False
+    with patch("custom_components.ha_auto_wiki.load_secret_values") as loader:
+        assert await manager._load_secrets() == set()
+        loader.assert_not_called()
+    manager.read_secrets = True
+    with patch("custom_components.ha_auto_wiki.load_secret_values", return_value={"geheim123"}) as loader:
+        assert await manager._load_secrets() == {"geheim123"}
+        loader.assert_called_once()

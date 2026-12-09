@@ -15,6 +15,14 @@ Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2
 - Explanations belong to the step (name, otherwise content), not its position, and survive changes to the automation. Only a changed step is marked "please check".
 - Orphaned pages: new page "Orphaned pages" (technical) with date and deletion date, services `orphans` and `delete_orphans` to delete them yourself, and the option "Delete orphaned pages after 30 days" (off by default).
 
+## 0.10.1
+
+**Deutsch**
+- Neuer Schalter in den Einstellungen: „secrets.yaml zum Schwärzen abgleichen“ (Standard an). Die Beschreibung und die Anleitung erklären, dass Auto Wiki die Datei nur zum Schwärzen liest, weil Home Assistant sie ohnehin selbst einliest. Ausgeschaltet öffnet Auto Wiki die secrets.yaml nicht und schwärzt nur nach Mustern.
+
+**English**
+- New setting "Check secrets.yaml to redact values" (on by default). Its description and the README explain that Auto Wiki reads the file only for redaction, because Home Assistant reads it anyway. When off, Auto Wiki never opens secrets.yaml and redacts by patterns only.
+
 ## 0.10.0
 
 **Deutsch**
