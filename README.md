@@ -342,6 +342,6 @@ Neue Layouts werden zuerst als Vorabversion (Testzweig `beta/<Name>`, Tag `v<Ver
 | `storage.py` | Schreibt Dateien (im Executor), erhält Notizen, schwärzt Geheimnisse, räumt auf |
 | `i18n.py` | Übersetzer `t("schlüssel")` |
 | `texts_de.py`, `texts_en.py` | Alle Texte, eine Datei pro Sprache. Neue Texte immer in beiden anlegen (`tests/test_texts.py` prüft fehlende, doppelte und ungenutzte Schlüssel) |
-| `frontend/ha-auto-wiki-panel.js` | Seitenleisten-Panel ohne Build-Schritt |
+| `frontend/ha-auto-wiki-panel.js` | Seitenleisten-Panel ohne Build-Schritt. Abschnitte (Technik, Notizen …) erkennt es an den Überschriften, die `websocket.py` im Feld `sections` aus den Textdateien mitschickt |
 
 Tests: `pip install -r requirements_test.txt && pytest`. Die Mock-Daten in `tests/mock_data.py` bilden ein Grillthermometer-Projekt mit 4 Fühlern, Zielwert-Helfern, Alarm-Schaltern, Automationen und Dashboard nach.
