@@ -150,7 +150,7 @@ Jede Seite endet mit `## Notizen`. Alles, was du dort hineinschreibst, bleibt be
 
 ### Datenschutz
 
-- Werte aus `secrets.yaml` werden auf jeder Seite durch `***` ersetzt (Home Assistant hat `!secret` beim Laden schon aufgelöst, daher dieser Schritt).
+- **Liest Auto Wiki meine `secrets.yaml`?** Ja, aber nur zum Schwärzen. Home Assistant liest die Datei ohnehin selbst und setzt die Werte in Automationen und Konfiguration ein (`!secret` ist beim Laden schon aufgelöst). Auto Wiki lädt die Werte nur kurz in den Arbeitsspeicher und ersetzt sie dann in Seiten, Notizen, Export und KI-Texten durch `***`. Angezeigt, gespeichert oder verschickt werden sie nie. Wer das nicht möchte, schaltet in den Einstellungen **„secrets.yaml zum Schwärzen abgleichen“** aus: Dann öffnet Auto Wiki die Datei gar nicht, schwärzt aber nur nach Mustern (Passwort, Token …), und ein Geheimnis kann durchrutschen.
 - Zusätzlich werden Zeilen mit `password`, `token`, `api_key`, `webhook_id` u. Ä. geschwärzt; Webhook-IDs erscheinen auch im Klartext nie.
 - Das Panel ist nur für Admins sichtbar.
 - **Schwärzen passiert vor dem Schreiben**, nicht erst bei der Nutzung: Die Schreibfunktion schwärzt jede Seite als letzten Schritt (auch erhaltene Notizen, verwaiste Seiten und vom Panel oder von Claude gespeicherte Texte). Ältere Dateien werden beim nächsten Neuaufbau nachträglich gesäubert. Auch KI-Cache, Diagramm-Daten, Logs und Fehlermeldungen laufen durch denselben Schwärzer (`redaction.py`). Zusätzlich wird alles vor dem Versand an eine KI nochmals geschwärzt.
