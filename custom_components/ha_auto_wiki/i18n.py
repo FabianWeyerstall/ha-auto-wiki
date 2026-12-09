@@ -663,14 +663,14 @@ _EN_NEW = {
     "mode_queued": "Queues up (mode “queued”): several triggers are handled one after another{max}.",
     "mode_parallel": "Can run several times at once (mode “parallel”): every trigger starts its own run{max}.",
 }
-_DE_NEW.update({
+_DE_NEW.update({"orph_title": "Verwaiste Seiten", "orph_text": "Seiten mit eigenen Notizen, deren Automation, Skript oder Dashboard es nicht mehr gibt. Sie liegen im Ordner „_verwaist“. Löschen: Dienst „ha_auto_wiki.delete_orphans“ (ohne Angabe werden alle gelöscht).", "orph_auto": "Automatisch gelöscht werden sie {days} Tage nach dem Verwaisen.", "orph_manual": "Automatisches Löschen ist aus (Einstellung „Verwaiste Seiten nach {days} Tagen löschen“).", "orph_empty": "Keine verwaisten Seiten.", "orph_delete_on": "wird gelöscht am {date}", "orph_since": "verwaist seit {date}", 
     "t_template_human": "wenn {text}",
     "a_wait_human": "warte, bis {text}{timeout}",
     "tpl_not_state": "{entity} nicht „{state}“ ist",
     "tpl_cmp": "{entity} {op} {value} liegt",
     "op_gt": "über", "op_lt": "unter", "op_ge": "mindestens bei", "op_le": "höchstens bei", "op_eq": "genau bei", "op_ne": "nicht bei",
 })
-_EN_NEW.update({
+_EN_NEW.update({"orph_title": "Orphaned pages", "orph_text": "Pages with your own notes whose automation, script or dashboard no longer exists. They are kept in the folder “_verwaist”. To delete: service “ha_auto_wiki.delete_orphans” (without arguments it deletes all).", "orph_auto": "They are deleted automatically {days} days after becoming orphaned.", "orph_manual": "Automatic deletion is off (option “Delete orphaned pages after {days} days”).", "orph_empty": "No orphaned pages.", "orph_delete_on": "will be deleted on {date}", "orph_since": "orphaned since {date}", 
     "t_template_human": "when {text}",
     "a_wait_human": "wait until {text}{timeout}",
     "tpl_not_state": "{entity} is not “{state}”",
@@ -737,8 +737,8 @@ _DE_NEW.update({"sum_choose": "entscheide je nach Lage", "sum_if": "prüfe Bedin
 _EN_NEW.update({"sum_choose": "decide depending on the situation", "sum_if": "check conditions", "sum_repeat": "repeat steps", "sum_parallel": "do things at the same time", "card_action_script": "starts the script {script}"})
 _DE_NEW.update({"t_timer_finished": "wenn der Timer {entity} abläuft", "any_timer": "irgendein Timer"})
 _EN_NEW.update({"t_timer_finished": "when the timer {entity} finishes", "any_timer": "any timer"})
-_DE_NEW.update({"ai_stale": "veraltet, wird neu erklärt", "ai_heading": "KI-Erklärung", "ai_label": "🤖 KI-generiert ({model}, {ts}). Kann Fehler enthalten. Verlässlich ist der lokal erzeugte Text auf dieser Seite."})
-_EN_NEW.update({"ai_stale": "outdated, being re-explained", "ai_heading": "AI explanation", "ai_label": "🤖 AI-generated ({model}, {ts}). May contain mistakes. The locally generated text on this page is the reliable basis."})
+_DE_NEW.update({"steps_heading": "Schritt für Schritt", "step_ai_hint": "🏷️ kann von KI erweitert werden", "step_stale": "⚠️ Schritt wurde seit der Erklärung geändert, bitte prüfen", "step_by": "🤖 {model}, {ts}", "steps_intro": "Die Erklärungen hängen am einzelnen Schritt und bleiben erhalten, wenn andere Schritte geändert werden.", "ai_stale": "veraltet, wird neu erklärt", "ai_heading": "KI-Erklärung", "ai_label": "🤖 KI-generiert ({model}, {ts}). Kann Fehler enthalten. Verlässlich ist der lokal erzeugte Text auf dieser Seite."})
+_EN_NEW.update({"steps_heading": "Step by step", "step_ai_hint": "🏷️ can be extended by AI", "step_stale": "⚠️ step changed since this explanation, please check", "step_by": "🤖 {model}, {ts}", "steps_intro": "Explanations belong to the single step and are kept when other steps change.", "ai_stale": "outdated, being re-explained", "ai_heading": "AI explanation", "ai_label": "🤖 AI-generated ({model}, {ts}). May contain mistakes. The locally generated text on this page is the reliable basis."})
 from .i18n_overview import DE as _DE_OV, EN as _EN_OV  # noqa: E402
 
 _DE_NEW.update(_DE_OV)

@@ -11,7 +11,8 @@
           "ai_enabled": "KI-Erklärungen ergänzen (optional, Standard aus)",
           "read_access": "Alle Benutzer dürfen das Wiki lesen (nur lesen, ohne technische Details)",
           "read_secrets": "secrets.yaml zum Schwärzen abgleichen (empfohlen)",
-          "backup_dir": "Ordner für eine Kopie außerhalb von Home Assistant (optional)"
+          "backup_dir": "Ordner für eine Kopie außerhalb von Home Assistant (optional)",
+          "orphan_cleanup": "Verwaiste Seiten nach 30 Tagen löschen"
         },
         "data_description": {
           "output_dir": "Zum Beispiel „wiki“. Muss innerhalb von /config liegen.",
@@ -60,12 +61,14 @@
           "ai_enabled": "KI-Erklärungen ergänzen (optional, Standard aus)",
           "read_access": "Alle Benutzer dürfen das Wiki lesen (nur lesen, ohne technische Details)",
           "read_secrets": "secrets.yaml zum Schwärzen abgleichen (empfohlen)",
-          "backup_dir": "Ordner für eine Kopie außerhalb von Home Assistant (optional)"
+          "backup_dir": "Ordner für eine Kopie außerhalb von Home Assistant (optional)",
+          "orphan_cleanup": "Verwaiste Seiten nach 30 Tagen löschen"
         },
         "data_description": {
           "read_access": "Standardmäßig aus. Wenn an, erscheint das Wiki in der Seitenleiste jedes Benutzers; ändern dürfen nur Administratoren.",
           "read_secrets": "Standardmäßig an. Home Assistant liest die secrets.yaml ohnehin selbst und setzt die Werte in Automationen ein. Auto Wiki lädt die Werte nur in den Arbeitsspeicher, um sie aus Seiten, Notizen und KI-Texten zu schwärzen; angezeigt, gespeichert oder verschickt werden sie nie. Aus: Auto Wiki öffnet die Datei nicht, schwärzt dann aber nur nach Mustern (Passwort, Token …) und ein Geheimnis kann durchrutschen.",
-          "backup_dir": "Absoluter Pfad, z. B. /share/wiki-kopie oder eine eingebundene Netzwerkfreigabe /media/nas. Wöchentlich entsteht eine ZIP-Kopie, die letzten 8 bleiben."
+          "backup_dir": "Absoluter Pfad, z. B. /share/wiki-kopie oder eine eingebundene Netzwerkfreigabe /media/nas. Wöchentlich entsteht eine ZIP-Kopie, die letzten 8 bleiben.",
+          "orphan_cleanup": "Standardmäßig aus. Seiten, deren Automation es nicht mehr gibt, liegen im Ordner _verwaist; wenn an, werden sie nach 30 Tagen gelöscht. Ohne diese Option kannst du sie mit dem Dienst delete_orphans selbst löschen."
         }
       },
       "ai": {
@@ -317,6 +320,49 @@
         "parts": {
           "name": "Beteiligte Teile",
           "description": "Optional: Automationen, Skripte, Dashboards ([[Links]] möglich)."
+        }
+      }
+    },
+    "get_steps": {
+      "name": "Schritte abrufen",
+      "description": "Listet die nummerierten Schritte einer Automation oder eines Skripts mit dem Stand der gespeicherten Erklärung (none, ok, stale).",
+      "fields": {
+        "path": {
+          "name": "Pfad",
+          "description": "Seitenpfad."
+        }
+      }
+    },
+    "save_step_explanations": {
+      "name": "Schritte erklären",
+      "description": "Speichert verständliche Erklärungen für einzelne Schritte. Sie bleiben am Schritt, wenn andere Schritte geändert werden; ein geänderter Schritt wird als „bitte prüfen“ markiert.",
+      "fields": {
+        "path": {
+          "name": "Pfad",
+          "description": "Seitenpfad."
+        },
+        "steps": {
+          "name": "Schritte",
+          "description": "Liste aus {step: Nummer, text: Erklärung}."
+        },
+        "model": {
+          "name": "Modell",
+          "description": "Name im Hinweis (optional)."
+        }
+      }
+    },
+    "orphans": {
+      "name": "Verwaiste Seiten anzeigen",
+      "description": "Listet die Seiten im Ordner _verwaist mit Datum und Löschdatum.",
+      "fields": {}
+    },
+    "delete_orphans": {
+      "name": "Verwaiste Seiten löschen",
+      "description": "Löscht verwaiste Seiten endgültig. Ohne Angabe werden alle gelöscht.",
+      "fields": {
+        "paths": {
+          "name": "Pfade",
+          "description": "Pfade aus dem Dienst „orphans“ (optional)."
         }
       }
     }

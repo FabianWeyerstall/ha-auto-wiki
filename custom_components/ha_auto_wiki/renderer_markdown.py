@@ -109,11 +109,14 @@ class Analyzed:
 
 
 class MarkdownRenderer:
-    def __init__(self, snapshot: Snapshot, ai_lookup: Any = None, custom_pages: list[Any] | None = None) -> None:
+    def __init__(self, snapshot: Snapshot, ai_lookup: Any = None, custom_pages: list[Any] | None = None,
+                 step_notes: dict[str, list[dict[str, Any]]] | None = None) -> None:
         """``ai_lookup(AiInput) -> (text, model, ts) | None`` liefert zwischengespeicherte KI-Texte."""
         self.s = snapshot
         self._ai_lookup = ai_lookup
         self.ai_inputs: list[Any] = []
+        self._step_notes = step_notes or {}
+        self.step_infos: dict[str, list[Any]] = {}  # Seitenpfad -> Schritte (für die MCP-Werkzeuge)
         self.t = Translator(snapshot.language)
         self.ex = Explainer(
             self.t,
@@ -215,6 +218,20 @@ class MarkdownRenderer:
         if not log:
             body.append(t("history_empty", ts=since))
         self.add(p, t("history_title"), "index", body)
+
+    def render_orphans(self, orphans: list[dict[str, str]], keep_days: int | None) -> None:
+        """Liste der verwaisten Seiten (Technik); „keep_days“ gesetzt = automatisches Löschen ist an."""
+        t = self.t
+        body = [t("orph_text"), ""]
+        body += [t("orph_auto", days=keep_days) if keep_days else t("orph_manual", days=30), ""]
+        for o in orphans:
+            line = f"- **{md_escape(o['title'])}** (`{o['path']}`) · {t('orph_since', date=o['since'])}"
+            if keep_days:
+                line += f" · {t('orph_delete_on', date=o['delete_on'])}"
+            body.append(line)
+        if not orphans:
+            body.append(t("orph_empty"))
+        self.add("technical/orphans.md", t("orph_title"), "index", body)
 
     @staticmethod
     def bullet_lines(lines: list[tuple[int, str]]) -> list[str]:
@@ -491,6 +508,8 @@ class MarkdownRenderer:
             for para in a.narrative:
                 body += [para, ""]
 
+        body += self._guard(a.errors, "steps", self.step_section, a) or []
+
         if item.kind == "automation":
             trig = get_triggers(cfg)
             body += [f"## {t('when_section')}", ""]
@@ -598,6 +617,31 @@ class MarkdownRenderer:
             body.append(f"{n}. [{t('trouble_trace')}](/config/{kind_url}/trace/{item.key})")
         body.append("")
         return body
+
+    def step_section(self, a: Analyzed) -> list[str]:
+        """„Schritt für Schritt“: nur, wenn es zur Seite gespeicherte Erklärungen gibt; der lokale Text bleibt als Fallback."""
+        from .step_notes import NONE, STALE, StepInfo, fingerprint, match, step_key, step_signature  # noqa: PLC0415
+
+        steps = [s for s in get_actions(a.item.config) if isinstance(s, dict)]
+        infos = []
+        for n, step in enumerate(steps, 1):
+            lines = self.ex.actions([step])
+            local = lines[0][1] if lines else ""
+            infos.append(StepInfo(n, step_key(step), fingerprint(step), step_signature(step), local))
+        self.step_infos[a.path] = infos
+        notes = self._step_notes.get(a.path) or []
+        if not infos or not notes:
+            return []
+        t = self.t
+        body = [f"## {t('steps_heading')}", "", f"_{t('steps_intro')}_", ""]
+        for info, (note, status) in zip(infos, match(infos, notes), strict=True):
+            if note is None or status == NONE:
+                body.append(f"{info.n}. **{info.local}** _{t('step_ai_hint')}_")
+                continue
+            by = t("step_by", model=note.get("model", ""), ts=note.get("ts", ""))
+            tag = f"_{t('step_stale')} ({by})_" if status == STALE else f"_({by})_"
+            body.append(f"{info.n}. **{info.local}** {note['text']} {tag}")
+        return [*body, ""]
 
     def ai_section(self, a: Analyzed, path: str) -> list[str]:
         """Optionaler, klar gekennzeichneter KI-Abschnitt. Ohne KI-Cache bleibt er leer."""
