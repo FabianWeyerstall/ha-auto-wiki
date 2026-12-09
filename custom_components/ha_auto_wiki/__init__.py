@@ -30,7 +30,7 @@ from homeassistant.util import dt as dt_util
 
 from .ai import PROVIDER_AI_TASK, PROVIDER_MCP, AiCache, AiError, AiSettings, async_complete, async_complete_ai_task, build_prompt, content_hash
 from .collector import async_collect
-from .step_notes import StepNotes, match as step_match
+from .step_notes import StepNotes, resolve as step_resolve
 from .mcp_tools import API_ID, WikiLLMApi, async_register_services
 from .const import (
     BACKUP_EVERY_DAYS,
@@ -283,27 +283,35 @@ class WikiManager:
         self.schedule()
         return wanted
 
-    def step_status(self, path: str) -> list[dict[str, Any]]:
-        """Schritte einer Seite mit Stand der Erklärung (für die MCP-Werkzeuge)."""
+    def step_status(self, path: str) -> dict[str, Any]:
+        """Schritte einer Seite und der gespeicherte Ablauf (für die MCP-Werkzeuge)."""
         infos = self.step_infos.get(path)
         if infos is None:
             raise HomeAssistantError(f"Unknown automation/script page: {path}")
-        found = step_match(infos, self.step_notes.entries.get(path, []))
-        return [
-            {"step": i.n, "text": i.local, "status": st, "explanation": (note or {}).get("text", "")}
-            for i, (note, st) in zip(infos, found, strict=True)
-        ]
+        flow = self.step_notes.flows.get(path)
+        views, loose = step_resolve(infos, flow)
+        group_of = {n: gi for gi, v in enumerate(views, 1) for n in v.steps}
+        return {
+            "steps": [{"step": i.n, "text": i.local, "group": group_of.get(i.n)} for i in infos],
+            "intent": (flow or {}).get("intent", ""),
+            "groups": [{"group": gi, "title": v.group["title"], "text": v.group["text"], "steps": v.steps, "status": v.status}
+                       for gi, v in enumerate(views, 1)],
+            "unexplained_steps": loose,
+        }
 
-    async def async_save_step_explanations(self, path: str, items: list[tuple[int, str]], model: str) -> int:
+    async def async_save_flow(self, path: str, intent: str, groups: list[tuple[str, str, list[int]]], model: str) -> None:
         infos = self.step_infos.get(path)
         if infos is None:
             raise HomeAssistantError(f"Unknown automation/script page: {path}")
         clean_model = " ".join(model.split())[:60] or "MCP"
         redact = Redactor(self._secrets).redact
-        saved = self.step_notes.put(path, infos, [(n, redact(t)) for n, t in items], clean_model, dt_util.now().strftime("%Y-%m-%d"))
+        try:
+            self.step_notes.put(path, infos, redact(intent), [(redact(t), redact(x), n) for t, x, n in groups], clean_model,
+                                dt_util.now().strftime("%Y-%m-%d"))
+        except ValueError as err:
+            raise HomeAssistantError(str(err)) from err
         await self.step_notes.async_save()
         self.schedule()
-        return saved
 
     def _emergency_page(self) -> CustomPage | None:
         title = Translator(self.language)("em_title")

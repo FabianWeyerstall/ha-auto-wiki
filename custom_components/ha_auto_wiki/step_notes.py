@@ -1,8 +1,9 @@
-"""Erklärungen pro Schritt einer Automation/eines Skripts (von Claude/Gemini über MCP geschrieben).
+"""Verständlicher Ablauf einer Automation/eines Skripts (von Claude/Gemini über MCP geschrieben).
 
-Eine Erklärung hängt am Schritt selbst, nicht an seiner Position: Schlüssel ist der Name (``alias``),
-sonst ein Fingerabdruck des Inhalts. Ändert sich ein Schritt, bleibt seine alte Erklärung sichtbar und
-wird als „bitte prüfen“ markiert; alle anderen Schritte bleiben unberührt.
+Aufbau wie in professionellen Werkzeugen: ein Satz zur Absicht, darunter Gruppen gleichartiger Schritte
+(„Erdgeschoss: 8 Rollläden öffnen“) statt einer Zeile pro Schritt. Eine Gruppe hängt an den Schritten selbst
+(Fingerabdruck des Inhalts, sonst Name), nicht an ihrer Position. Ändert sich ein Schritt, bleibt die Gruppe
+sichtbar und wird einmal als „bitte prüfen“ markiert; Umsortieren oder Einfügen anderer Schritte stört nicht.
 """
 
 from __future__ import annotations
@@ -16,8 +17,8 @@ from homeassistant.helpers.storage import Store
 
 STORE_KEY = "ha_auto_wiki_steps"
 STORE_VERSION = 1
-MAX_NOTES_PER_PAGE = 60
-MAX_TEXT_CHARS = 700
+MAX_TEXT_CHARS = 500
+MAX_TITLE_CHARS = 90
 
 OK, STALE, NONE = "ok", "stale", "none"
 
@@ -53,43 +54,52 @@ def step_key(step: Any) -> str:
     return f"alias:{alias}" if isinstance(alias, str) and alias.strip() else f"fp:{fingerprint(step)}"
 
 
-def match(infos: list[StepInfo], notes: list[dict[str, Any]]) -> list[tuple[dict[str, Any] | None, str]]:
-    """Ordnet gespeicherte Erklärungen den aktuellen Schritten zu: (Erklärung | None, Status)."""
-    result: list[tuple[dict[str, Any] | None, str]] = [(None, NONE)] * len(infos)
-    used: set[int] = set()
+@dataclass
+class GroupView:
+    """Eine Gruppe, zugeordnet zu den aktuellen Schritten."""
 
-    def free(pred: Any) -> list[int]:
-        return [i for i, note in enumerate(notes) if i not in used and pred(note)]
+    group: dict[str, Any]
+    steps: list[int]  # Schrittnummern (1-basiert), in Reihenfolge
+    status: str  # ok | stale
 
+
+def resolve(infos: list[StepInfo], flow: dict[str, Any] | None) -> tuple[list[GroupView], list[int]]:
+    """Ordnet gespeicherte Gruppen den Schritten zu: (Gruppen in Seitenreihenfolge, Nummern ohne Gruppe)."""
+    groups = (flow or {}).get("groups", [])
+    claimed: dict[int, int] = {}  # Schrittnummer -> Gruppenindex
+    missing: list[list[dict[str, Any]]] = [[] for _ in groups]
     # 1. unveränderte Schritte (gleicher Inhalt)
-    for pos, info in enumerate(infos):
-        hit = free(lambda note, f=info.fp: note.get("fp") == f)
-        if hit:
-            used.add(hit[0])
-            result[pos] = (notes[hit[0]], OK)
-    # 2. gleicher Name, aber geänderter Inhalt
-    for pos, info in enumerate(infos):
-        if result[pos][1] != NONE or not info.key.startswith("alias:"):
-            continue
-        hit = free(lambda note, k=info.key: note.get("key") == k)
-        if hit:
-            used.add(hit[0])
-            result[pos] = (notes[hit[0]], STALE)
-    # 3. Rest: geänderte Schritte ohne Namen der Reihe nach, nur bei gleicher Art
-    for pos, info in enumerate(infos):
-        if result[pos][1] != NONE:
-            continue
-        hit = free(lambda note, s=info.sig: note.get("sig") == s and str(note.get("key", "")).startswith("fp:"))
-        if hit:
-            used.add(hit[0])
-            result[pos] = (notes[hit[0]], STALE)
-    return result
+    for gi, group in enumerate(groups):
+        for member in group.get("items", []):
+            hit = next((i.n for i in infos if i.n not in claimed and i.fp == member.get("fp")), None)
+            if hit is None:
+                missing[gi].append(member)
+            else:
+                claimed[hit] = gi
+    # 2. geänderte Schritte: gleicher Name, sonst gleiche Art in Reihenfolge
+    for gi, miss in enumerate(missing):
+        for member in miss:
+            key, sig = str(member.get("key", "")), member.get("sig")
+            hit = next((i.n for i in infos if i.n not in claimed and key.startswith("alias:") and i.key == key), None)
+            if hit is None:
+                hit = next((i.n for i in infos if i.n not in claimed and not i.key.startswith("alias:") and i.sig == sig), None)
+            if hit is not None:
+                claimed[hit] = gi
+    views = []
+    for gi, group in enumerate(groups):
+        steps = sorted(n for n, g in claimed.items() if g == gi)
+        if steps:
+            exact = len(steps) == len(group.get("items", [])) and all(
+                infos[n - 1].fp in {m.get("fp") for m in group["items"]} for n in steps)
+            views.append(GroupView(group, steps, OK if exact else STALE))
+    views.sort(key=lambda v: v.steps[0])
+    return views, [i.n for i in infos if i.n not in claimed]
 
 
-def clean_text(text: str) -> str:
+def clean_text(text: str, limit: int = MAX_TEXT_CHARS) -> str:
     """Eine Zeile, kein Markdown-Aufbau, begrenzte Länge."""
     one = " ".join(str(text).replace("```", "").split()).lstrip("#>-* ").strip()
-    return one[:MAX_TEXT_CHARS]
+    return one[:limit]
 
 
 class StepNotes:
@@ -97,35 +107,32 @@ class StepNotes:
 
     def __init__(self, hass: Any) -> None:
         self._store: Store[dict[str, Any]] = Store(hass, STORE_VERSION, STORE_KEY)
-        self.entries: dict[str, list[dict[str, Any]]] = {}
+        self.flows: dict[str, dict[str, Any]] = {}
         self._loaded = False
 
     async def async_load(self) -> None:
         if not self._loaded:
             data = await self._store.async_load() or {}
-            self.entries = data.get("entries", {})
+            self.flows = data.get("flows", {})
             self._loaded = True
 
     async def async_save(self) -> None:
-        await self._store.async_save({"entries": self.entries})
+        await self._store.async_save({"flows": self.flows})
 
-    def snapshot(self) -> dict[str, list[dict[str, Any]]]:
-        return {p: list(v) for p, v in self.entries.items()}
+    def snapshot(self) -> dict[str, dict[str, Any]]:
+        return dict(self.flows)
 
-    def put(self, path: str, infos: list[StepInfo], items: list[tuple[int, str]], model: str, stamp: str) -> int:
-        """Erklärungen für Schritte (Nummer, Text) speichern; andere Erklärungen der Seite bleiben."""
-        notes = list(self.entries.get(path, []))
-        current = match(infos, notes)
-        by_n = {info.n: (info, found) for info, found in zip(infos, current, strict=True)}
-        saved = 0
-        for n, text in items:
-            if n not in by_n or not clean_text(text):
-                continue
-            info, (old, _status) = by_n[n]
-            if old is not None:
-                notes = [x for x in notes if x is not old]
-            notes.append({"key": info.key, "fp": info.fp, "sig": info.sig, "idx": info.n, "text": clean_text(text), "model": model, "ts": stamp})
-            saved += 1
-        notes.sort(key=lambda x: int(x.get("idx", 0)))
-        self.entries[path] = notes[-MAX_NOTES_PER_PAGE:]
-        return saved
+    def put(self, path: str, infos: list[StepInfo], intent: str, groups: list[tuple[str, str, list[int]]], model: str, stamp: str) -> None:
+        """Ablauf der Seite ersetzen: Absicht und Gruppen (Titel, Text, Schrittnummern). Jeder Schritt höchstens in einer Gruppe."""
+        seen: set[int] = set()
+        stored = []
+        for title, text, numbers in groups:
+            nums = sorted(set(numbers))
+            if not nums or nums[0] < 1 or nums[-1] > len(infos) or seen & set(nums):
+                raise ValueError(f"Invalid steps in group: {title}")
+            seen |= set(nums)
+            stored.append({
+                "title": clean_text(title, MAX_TITLE_CHARS), "text": clean_text(text),
+                "items": [{"fp": infos[n - 1].fp, "key": infos[n - 1].key, "sig": infos[n - 1].sig} for n in nums],
+            })
+        self.flows[path] = {"intent": clean_text(intent), "groups": stored, "model": model, "ts": stamp}

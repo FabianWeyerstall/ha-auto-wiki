@@ -149,9 +149,8 @@ class SaveExplanationTool(llm.Tool):
 class GetStepsTool(llm.Tool):
     name = "wiki_get_steps"
     description = (
-        "List the steps of one automation or script page, numbered, with the automatic text and the status of any stored "
-        "explanation: none (not explained yet), ok, or stale (the step changed since it was explained). "
-        "Write plain-language explanations for steps with status none or stale and store them with wiki_save_step_explanations."
+        "List the numbered steps of one automation or script page (automatic text) together with the stored plain-language summary: "
+        "intent, groups (with status ok or stale) and the steps no group covers yet. Use it before wiki_save_flow."
     )
     parameters = vol.Schema({vol.Required("path"): str})
 
@@ -159,28 +158,35 @@ class GetStepsTool(llm.Tool):
         manager = _manager(hass)
         path = str(tool_input.tool_args["path"])
         page = next((p for p in manager.pages if p.path == path), None)
-        return {"path": path, "title": page.title if page else "", "steps": manager.step_status(path)}
+        return {"path": path, "title": page.title if page else "", **manager.step_status(path)}
 
 
-class SaveStepExplanationsTool(llm.Tool):
-    name = "wiki_save_step_explanations"
+class SaveFlowTool(llm.Tool):
+    name = "wiki_save_flow"
     description = (
-        "Save short plain-language explanations (one or two sentences, for people without prior knowledge) for single steps of one "
-        "automation or script. Each explanation belongs to its step and is kept when other steps change; if the step itself changes "
-        "it is shown as 'please check'. Steps are numbered as in wiki_get_steps. Do not include secrets."
+        "Save a plain-language summary of one automation or script, for readers with no technical knowledge (no words like entity or ID, "
+        "use room and device names). Give (1) `intent`: one or two sentences on what it is for and when it runs, and (2) `groups`: "
+        "group similar steps instead of explaining each one (e.g. 'Ground floor: 8 shutters open'), each with a short title, one sentence "
+        "and the step numbers from wiki_get_steps. Replaces the whole summary of the page. Groups stay attached to their steps when other "
+        "steps change; a changed step marks only its group 'please check'. Do not include secrets."
     )
     parameters = vol.Schema({
         vol.Required("path"): str,
-        vol.Required("steps"): vol.All([vol.Schema({vol.Required("step"): vol.All(int, vol.Range(min=1, max=200)), vol.Required("text"): vol.All(str, vol.Length(min=3, max=MAX_SAVE_CHARS))})], vol.Length(min=1, max=100)),
+        vol.Optional("intent", default=""): vol.All(str, vol.Length(max=MAX_SAVE_CHARS)),
+        vol.Optional("groups", default=[]): vol.All([vol.Schema({
+            vol.Required("title"): vol.All(str, vol.Length(min=2, max=120)),
+            vol.Required("text"): vol.All(str, vol.Length(min=2, max=MAX_SAVE_CHARS)),
+            vol.Required("steps"): vol.All([vol.All(int, vol.Range(min=1, max=500))], vol.Length(min=1, max=500)),
+        })], vol.Length(max=40)),
         vol.Optional("model"): vol.All(str, vol.Length(max=60)),
     })
 
     async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
         manager = _ai_manager(hass)
         args = tool_input.tool_args
-        items = [(int(x["step"]), str(x["text"])) for x in args["steps"]]
-        saved = await manager.async_save_step_explanations(str(args["path"]), items, str(args.get("model") or DEFAULT_MCP_MODEL))
-        return {"saved": saved, "path": args["path"]}
+        groups = [(str(g["title"]), str(g["text"]), [int(n) for n in g["steps"]]) for g in args.get("groups", [])]
+        await manager.async_save_flow(str(args["path"]), str(args.get("intent", "")), groups, str(args.get("model") or DEFAULT_MCP_MODEL))
+        return {"saved": True, "path": args["path"], "groups": len(groups)}
 
 
 class SaveNoteTool(llm.Tool):
@@ -289,7 +295,7 @@ class WikiLLMApi(llm.API):
             f"For the page overview/big-picture.md (kind overview) write instead: {OVERVIEW_PROMPT[language]}"
         )
         return llm.APIInstance(api=self, api_prompt=prompt, llm_context=llm_context,
-                               tools=[SearchTool(), GetPageTool(), PendingTool(), ChangesTool(), SaveExplanationTool(), GetStepsTool(), SaveStepExplanationsTool(), SaveNoteTool(), CreatePageTool(), UpdatePageTool(), ProjectLogTool(), DeletePageTool()])
+                               tools=[SearchTool(), GetPageTool(), PendingTool(), ChangesTool(), SaveExplanationTool(), GetStepsTool(), SaveFlowTool(), SaveNoteTool(), CreatePageTool(), UpdatePageTool(), ProjectLogTool(), DeletePageTool()])
 
 
 # ---------------------------------------------------------------- Dienste (für ha-mcp & Co.)
@@ -300,7 +306,7 @@ SERVICE_TOOLS: dict[str, type[llm.Tool]] = {
     "changes": ChangesTool,
     "save_explanation": SaveExplanationTool,
     "get_steps": GetStepsTool,
-    "save_step_explanations": SaveStepExplanationsTool,
+    "save_flow": SaveFlowTool,
     "save_note": SaveNoteTool,
     "create_page": CreatePageTool,
     "update_page": UpdatePageTool,
