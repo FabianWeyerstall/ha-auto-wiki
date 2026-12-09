@@ -177,7 +177,11 @@ Auf jeder Automations- und Skriptseite steht der automatisch erzeugte Text als v
 
 - Ablauf für den Assistenten: `ha_auto_wiki.get_steps` (`path`) zeigt die nummerierten Schritte, die gespeicherte Zusammenfassung und die Schritte, die noch keine Gruppe haben. Danach speichert `ha_auto_wiki.save_flow` (`path`, `intent`, `groups`, optional `model`) die Zusammenfassung. Jede Gruppe hat `title`, `text` und die Schrittnummern `steps`.
 - Die Gruppen hängen an ihren Schritten (Name, sonst Inhalt), nicht an der Position. Ändert sich ein Schritt, wird nur seine Gruppe als „bitte prüfen“ markiert, der Rest bleibt.
-- Die Kennzeichnung „KI-generiert“ steht einmal am Ende, nicht pro Zeile. Schritte ohne Gruppe tragen den Hinweis „kann von KI erweitert werden“.
+- **Wo es steht:** Sind Absicht und Gruppen gespeichert und nichts ist als „bitte prüfen“ markiert, steht die Zusammenfassung ganz oben. Sie ersetzt dort „Kurz gesagt“ und „Was passiert dann?“. Die automatisch erzeugten Abschnitte (Zweck mit Muster, Kurz gesagt, So läuft es ab, Was passiert dann?, Was wird beeinflusst?) stehen dann eingeklappt unter „Automatisch erzeugte Beschreibung“ vor den technischen Details. Eine selbst geschriebene Beschreibung der Automation bleibt oben.
+- **Wenn etwas „bitte prüfen“ ist:** Dann kommt der automatische Text wieder nach oben, und die Zusammenfassung steht darunter. So liest niemand einen veralteten Satz als Erstes.
+- Der Assistent kann die automatischen Abschnitte nicht ändern, nur die eigene Zusammenfassung.
+- Die Kennzeichnung (Modell und Datum) steht einmal am Ende der Zusammenfassung, nicht pro Zeile. Haben einzelne Schritte noch keine Gruppe, steht dort, wie viele es sind.
+- Die Erklärungen pro Schritt aus Version 0.11.0 werden nicht übernommen. Der Assistent schreibt die Zusammenfassung einmal neu.
 - `save_flow` ersetzt den früheren Dienst `save_step_explanations`.
 
 ## Verwaiste Seiten aufräumen

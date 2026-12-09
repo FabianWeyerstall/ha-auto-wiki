@@ -510,14 +510,14 @@ function decoratePage(html, page, t, hidden = [], order = []) {
   if (meta.warnings) chips.push(`<a class="chip-s warn" data-anchor="${slug(t("quirks_title"))}" title="${esc(t("chip_warn_tip"))}">⚠ ${meta.warnings} ${esc(t("chip_warn"))}</a>`);
   const flow = meta.flow;
   let tiles = "";
-  if (flow && (flow.then || []).length) {
+  if (flow && (flow.then || []).length && !meta.ai_flow) {
     const tile = (label, items) => (items.length ? `<div class="tile"><b>${esc(label)}</b><ul>${items.slice(0, 4).map((i) => `<li>${inline(esc(i))}</li>`).join("")}</ul></div>` : "");
     const parts = [tile(t("flow_when"), flow.when || []), tile(t("flow_if"), flow.only_if || []), tile(t("flow_then"), flow.then || [])].filter(Boolean);
     tiles = `<div class="flowtiles" aria-label="${esc(t("flow_title"))}">${parts.join('<span class="arrow">→</span>')}</div>`;
   }
   out = out.replace(/(<h2>(?:Kurz gesagt|In short)<\/h2>)([\s\S]*?)(?=<h2>|$)/, (_m, _h, body) => `<div class="sumcard"><b>${esc(t("short_label"))}</b>${body}</div>${tiles}`);
   if (tiles && !out.includes("flowtiles")) out = out.replace(/(<h2>)/, `${tiles}$1`);
-  out = out.replace(/<h2>(Wann läuft sie\?|When does it run\?|Was passiert dann\?|What happens then\?|Technische Details|Technical details)<\/h2>([\s\S]*?)(?=<h2>|$)/g,
+  out = out.replace(/<h2>(Wann läuft sie\?|When does it run\?|Was passiert dann\?|What happens then\?|Automatisch erzeugte Beschreibung|Automatic description|Technische Details|Technical details)<\/h2>([\s\S]*?)(?=<h2>|$)/g,
     (_m, title, body) => `<details class="fold"><summary>${esc(title)}</summary>${body}</details>`);
   if (chips.length) {
     out = out.replace(/<p>(?:Status|State)\b[^<]*<\/p>/, "").replace(/<p><strong>(?:Labels?)\b[\s\S]*?<\/p>/, "");
