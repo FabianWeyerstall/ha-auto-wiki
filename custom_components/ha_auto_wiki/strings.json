@@ -315,6 +315,34 @@
           "description": "Optional: automations, scripts, dashboards ([[links]] allowed)."
         }
       }
+    },
+    "get_steps": {
+      "name": "Get steps",
+      "description": "Lists the numbered steps of an automation or script with the status of each stored explanation (none, ok, stale).",
+      "fields": {
+        "path": {
+          "name": "Path",
+          "description": "Page path."
+        }
+      }
+    },
+    "save_step_explanations": {
+      "name": "Explain steps",
+      "description": "Saves plain-language explanations for single steps. They stay attached to the step when other steps change; a changed step is shown as 'please check'.",
+      "fields": {
+        "path": {
+          "name": "Path",
+          "description": "Page path."
+        },
+        "steps": {
+          "name": "Steps",
+          "description": "List of {step: number, text: explanation}."
+        },
+        "model": {
+          "name": "Model",
+          "description": "Name shown in the label (optional)."
+        }
+      }
     }
   }
 }

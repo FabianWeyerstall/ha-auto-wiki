@@ -52,6 +52,28 @@ save_explanation:
     model:
       selector:
         text:
+get_steps:
+  fields:
+    path:
+      required: true
+      example: "automations/flur.md"
+      selector:
+        text:
+save_step_explanations:
+  fields:
+    path:
+      required: true
+      example: "automations/flur.md"
+      selector:
+        text:
+    steps:
+      required: true
+      example: '[{"step": 1, "text": "Wartet, bis im Flur niemand mehr ist."}]'
+      selector:
+        object:
+    model:
+      selector:
+        text:
 save_note:
   fields:
     path:

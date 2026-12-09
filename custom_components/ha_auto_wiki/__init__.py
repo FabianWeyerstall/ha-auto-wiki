@@ -29,6 +29,7 @@ from homeassistant.util import dt as dt_util
 
 from .ai import PROVIDER_AI_TASK, PROVIDER_MCP, AiCache, AiError, AiSettings, async_complete, async_complete_ai_task, build_prompt, content_hash
 from .collector import async_collect
+from .step_notes import StepNotes, match as step_match
 from .mcp_tools import API_ID, WikiLLMApi, async_register_services
 from .const import (
     BACKUP_EVERY_DAYS,
@@ -98,6 +99,8 @@ class WikiManager:
         self.read_access: bool = bool(opts.get(CONF_READ_ACCESS, False))
         self.ai = AiSettings.from_options(opts)
         self.ai_cache = AiCache(hass)
+        self.step_notes = StepNotes(hass)
+        self.step_infos: dict[str, list[Any]] = {}  # Seitenpfad -> Schritte (aus dem letzten Lauf)
         self._ai_task: asyncio.Task | None = None
         self.ai_pending = 0
         self.ai_index: dict[str, tuple[Any, str]] = {}  # Seitenpfad -> (AiInput, Hash)
@@ -139,6 +142,7 @@ class WikiManager:
         self._secrets = secrets
         if self.ai.usable:
             await self.ai_cache.async_load()
+            await self.step_notes.async_load()
             if self.ai_cache.scrub(Redactor(secrets)):
                 await self.ai_cache.async_save()
         # Rendern ist reines Python auf Kopien der Daten: im Executor, damit
@@ -155,9 +159,12 @@ class WikiManager:
             custom = await hass.async_add_executor_job(load_custom_pages, str(self.output_dir))
             self.custom = {c.path: c for c in custom}
         self.hist["rebaseline"] = self.hist.get("version") != VERSION
+        step_out: dict[str, Any] = {}
         pages, ai_inputs, graph, unlabeled = await hass.async_add_executor_job(
-            _render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None, custom, self.hist
+            _render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None, custom, self.hist,
+            self.step_notes.snapshot(), step_out,
         )
+        self.step_infos = step_out
         self.hist["hashes"] = self.hist["new_hashes"]
         self.hist["version"] = VERSION
         custom_pages = [p for p in pages if p.kind == "custom"]
@@ -219,6 +226,28 @@ class WikiManager:
         self.ai_cache.set(path, entry[1], Redactor(self._secrets).redact(text), clean_model, dt_util.now().strftime("%Y-%m-%d"))
         await self.ai_cache.async_save()
         self.schedule()
+
+    def step_status(self, path: str) -> list[dict[str, Any]]:
+        """Schritte einer Seite mit Stand der Erklärung (für die MCP-Werkzeuge)."""
+        infos = self.step_infos.get(path)
+        if infos is None:
+            raise HomeAssistantError(f"Unknown automation/script page: {path}")
+        found = step_match(infos, self.step_notes.entries.get(path, []))
+        return [
+            {"step": i.n, "text": i.local, "status": st, "explanation": (note or {}).get("text", "")}
+            for i, (note, st) in zip(infos, found, strict=True)
+        ]
+
+    async def async_save_step_explanations(self, path: str, items: list[tuple[int, str]], model: str) -> int:
+        infos = self.step_infos.get(path)
+        if infos is None:
+            raise HomeAssistantError(f"Unknown automation/script page: {path}")
+        clean_model = " ".join(model.split())[:60] or "MCP"
+        redact = Redactor(self._secrets).redact
+        saved = self.step_notes.put(path, infos, [(n, redact(t)) for n, t in items], clean_model, dt_util.now().strftime("%Y-%m-%d"))
+        await self.step_notes.async_save()
+        self.schedule()
+        return saved
 
     def _emergency_page(self) -> CustomPage | None:
         title = Translator(self.language)("em_title")
@@ -588,9 +617,13 @@ class WikiManager:
             self.schedule()  # Seiten mit den neuen KI-Texten neu schreiben (und ggf. nächste Runde)
 
 
-def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None, custom: list[Any] | None = None, hist: dict[str, Any] | None = None) -> tuple[list[Page], list[Any], dict[str, Any], list[dict[str, Any]]]:
-    renderer = MarkdownRenderer(snapshot, ai_lookup if ai_lookup else None, custom)
+def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None, custom: list[Any] | None = None, hist: dict[str, Any] | None = None,
+                       step_notes: dict[str, Any] | None = None, step_out: dict[str, Any] | None = None) -> tuple[list[Page], list[Any], dict[str, Any], list[dict[str, Any]]]:
+    renderer = MarkdownRenderer(snapshot, ai_lookup if ai_lookup else None, custom, step_notes)
     pages = renderer.render()
+    if step_out is not None:
+        step_out.clear()
+        step_out.update(renderer.step_infos)
     redactor = Redactor(secrets)
     for page in pages:
         page.text = redactor.redact(page.text)

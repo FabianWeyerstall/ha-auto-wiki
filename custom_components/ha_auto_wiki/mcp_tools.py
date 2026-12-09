@@ -146,6 +146,43 @@ class SaveExplanationTool(llm.Tool):
         return {"saved": True, "path": args["path"]}
 
 
+class GetStepsTool(llm.Tool):
+    name = "wiki_get_steps"
+    description = (
+        "List the steps of one automation or script page, numbered, with the automatic text and the status of any stored "
+        "explanation: none (not explained yet), ok, or stale (the step changed since it was explained). "
+        "Write plain-language explanations for steps with status none or stale and store them with wiki_save_step_explanations."
+    )
+    parameters = vol.Schema({vol.Required("path"): str})
+
+    async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
+        manager = _manager(hass)
+        path = str(tool_input.tool_args["path"])
+        page = next((p for p in manager.pages if p.path == path), None)
+        return {"path": path, "title": page.title if page else "", "steps": manager.step_status(path)}
+
+
+class SaveStepExplanationsTool(llm.Tool):
+    name = "wiki_save_step_explanations"
+    description = (
+        "Save short plain-language explanations (one or two sentences, for people without prior knowledge) for single steps of one "
+        "automation or script. Each explanation belongs to its step and is kept when other steps change; if the step itself changes "
+        "it is shown as 'please check'. Steps are numbered as in wiki_get_steps. Do not include secrets."
+    )
+    parameters = vol.Schema({
+        vol.Required("path"): str,
+        vol.Required("steps"): vol.All([vol.Schema({vol.Required("step"): vol.All(int, vol.Range(min=1, max=200)), vol.Required("text"): vol.All(str, vol.Length(min=3, max=MAX_SAVE_CHARS))})], vol.Length(min=1, max=100)),
+        vol.Optional("model"): vol.All(str, vol.Length(max=60)),
+    })
+
+    async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
+        manager = _ai_manager(hass)
+        args = tool_input.tool_args
+        items = [(int(x["step"]), str(x["text"])) for x in args["steps"]]
+        saved = await manager.async_save_step_explanations(str(args["path"]), items, str(args.get("model") or DEFAULT_MCP_MODEL))
+        return {"saved": saved, "path": args["path"]}
+
+
 class SaveNoteTool(llm.Tool):
     name = "wiki_save_note"
     description = (
@@ -252,7 +289,7 @@ class WikiLLMApi(llm.API):
             f"For the page overview/big-picture.md (kind overview) write instead: {OVERVIEW_PROMPT[language]}"
         )
         return llm.APIInstance(api=self, api_prompt=prompt, llm_context=llm_context,
-                               tools=[SearchTool(), GetPageTool(), PendingTool(), ChangesTool(), SaveExplanationTool(), SaveNoteTool(), CreatePageTool(), UpdatePageTool(), ProjectLogTool(), DeletePageTool()])
+                               tools=[SearchTool(), GetPageTool(), PendingTool(), ChangesTool(), SaveExplanationTool(), GetStepsTool(), SaveStepExplanationsTool(), SaveNoteTool(), CreatePageTool(), UpdatePageTool(), ProjectLogTool(), DeletePageTool()])
 
 
 # ---------------------------------------------------------------- Dienste (für ha-mcp & Co.)
@@ -262,6 +299,8 @@ SERVICE_TOOLS: dict[str, type[llm.Tool]] = {
     "pending_explanations": PendingTool,
     "changes": ChangesTool,
     "save_explanation": SaveExplanationTool,
+    "get_steps": GetStepsTool,
+    "save_step_explanations": SaveStepExplanationsTool,
     "save_note": SaveNoteTool,
     "create_page": CreatePageTool,
     "update_page": UpdatePageTool,
@@ -285,5 +324,5 @@ def async_register_services(hass: Any) -> None:
 
     for name, tool_cls in SERVICE_TOOLS.items():
         tool, handler = make(tool_cls)
-        response = SupportsResponse.ONLY if name in ("search", "get_page", "pending_explanations", "changes") else SupportsResponse.OPTIONAL
+        response = SupportsResponse.ONLY if name in ("search", "get_page", "pending_explanations", "changes", "get_steps") else SupportsResponse.OPTIONAL
         hass.services.async_register(DOMAIN, name, admin_only(hass, handler), schema=tool.parameters, supports_response=response)

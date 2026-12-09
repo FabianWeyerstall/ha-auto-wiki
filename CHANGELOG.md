@@ -3,6 +3,16 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.11.0
+
+**Deutsch**
+- Erklärungen pro Schritt: Claude oder Gemini kann über MCP jeden Schritt einer Automation oder eines Skripts in Alltagssprache erklären (neue Dienste/Werkzeuge `get_steps` und `save_step_explanations`). Die Seite zeigt dann „Schritt für Schritt“ mit dem automatischen Text als Fallback; Schritte ohne Erklärung tragen den Hinweis „kann von KI erweitert werden“.
+- Die Erklärungen hängen am Schritt (Name, sonst Inhalt), nicht an der Position, und bleiben erhalten, wenn die Automation geändert wird. Nur ein geänderter Schritt wird als „bitte prüfen“ markiert.
+
+**English**
+- Per-step explanations: Claude or Gemini can explain every step of an automation or script in plain language via MCP (new services/tools `get_steps` and `save_step_explanations`). The page then shows "Step by step" with the automatic text as fallback; steps without an explanation carry the tag "can be extended by AI".
+- Explanations belong to the step (name, otherwise content), not its position, and survive changes to the automation. Only a changed step is marked "please check".
+
 ## 0.10.0
 
 **Deutsch**
