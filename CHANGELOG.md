@@ -3,6 +3,20 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.11.3
+
+**Deutsch**
+- Gültige KI-Zusammenfassung (Absicht und Gruppen, nichts „bitte prüfen“) steht jetzt ganz oben und ersetzt dort „Kurz gesagt“ und „Was passiert dann?“. Der automatisch erzeugte Text (Zweck mit Muster, Kurz gesagt, So läuft es ab, Was passiert dann?, Was wird beeinflusst?) steht eingeklappt unter „Automatisch erzeugte Beschreibung“ vor den technischen Details. Die Ablauf-Kacheln im Panel entfallen dann.
+- Ist etwas „bitte prüfen“, kommt der automatische Text wieder nach oben.
+- Die Absicht wird als „bitte prüfen“ markiert, wenn nach einem Umbau keine Gruppe mehr passt.
+- Der Hinweis „kann von KI erweitert werden“ steht nicht mehr neben jeder Zusammenfassung; offene Schritte werden gezählt.
+
+**English**
+- A valid AI summary (intent and groups, nothing "please check") is now at the very top and replaces "In short" and "What happens then?" there. The automatically generated text (purpose with pattern, In short, How it plays out, What happens then?, What does it affect?) is folded under "Automatic description" before the technical details. The flow tiles in the panel are then left out.
+- If something is "please check", the automatic text moves back to the top.
+- The intent is marked "please check" when no group matches any more after a rebuild of the automation.
+- The hint "can be extended by AI" no longer appears next to every summary; open steps are counted instead.
+
 ## 0.11.2
 
 **Deutsch**

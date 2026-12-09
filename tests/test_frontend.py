@@ -204,3 +204,14 @@ def test_sidebar_state_is_persisted_and_not_forced_after_reload():
     assert "this._revealed = this._current" in src
     out = _node(r'''console.log(JSON.stringify(Object.keys(m).includes("resolveOpen")))''')
     assert json.loads(out) is True
+
+
+def test_ai_flow_hides_tiles_and_folds_automatic_text():
+    out = _node(r'''
+      const html='<h1>A</h1><h2>Worum geht es?</h2><p>x</p><h2>Automatisch erzeugte Beschreibung</h2><h3>Kurz gesagt</h3><p>y</p><h2>Technische Details</h2><p>t</p>';
+      const meta={flow:{when:["a"],then:["b"]},ai_flow:true};
+      const dec=m.decoratePage(html,{meta},(k)=>m.UI.de[k]||k);
+      const plain=m.decoratePage(html,{meta:{flow:meta.flow}},(k)=>m.UI.de[k]||k);
+      console.log(JSON.stringify({tiles:dec.includes("flowtiles"),tilesPlain:plain.includes("flowtiles"),folds:(dec.match(/<details class="fold">/g)||[]).length}))''')
+    d = json.loads(out)
+    assert not d["tiles"] and d["tilesPlain"] and d["folds"] == 2

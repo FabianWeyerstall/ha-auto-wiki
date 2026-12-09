@@ -487,28 +487,49 @@ class MarkdownRenderer:
 
         if a.errors:
             body += ["> [!WARNING]", "> " + t("render_error", part=", ".join(e.split(":")[0] for e in a.errors), error=md_escape(a.errors[0]).replace("`", "'")[:200]), ""]
-        body += [f"## {t('purpose')}", ""]
+        flow_block, ai_top = self._guard(a.errors, "steps", self.step_section, a) or ([], False)
         desc = (cfg.get("description") or "").strip()
-        if desc:
-            body += [desc, ""]
+        steps = self._guard(a.errors, "actions", lambda: self.ex.actions(get_actions(cfg))) or []
+        # Automatisch erzeugte Abschnitte; mit gültigem KI-Ablauf wandern sie eingeklappt nach unten.
+        auto: list[tuple[str, list[str]]] = []
+        purpose: list[str] = []
+        if not ai_top and desc:
+            purpose += [desc, ""]
         if a.patterns:
             key = a.patterns[0]
-            body += [f"**{t('pattern_word').capitalize()}: {t(f'pat_{key}_title')}.** {t(f'pat_{key}_text')}", ""]
+            purpose += [f"**{t('pattern_word').capitalize()}: {t(f'pat_{key}_title')}.** {t(f'pat_{key}_text')}", ""]
         if a.purpose:
-            body += [" ".join(a.purpose), ""]
+            purpose += [" ".join(a.purpose), ""]
             if not desc:
-                body += [t("purpose_derived"), ""]
+                purpose += [t("purpose_derived"), ""]
         elif not desc and not a.patterns:
-            body += [t("no_description"), ""]
-        body += self.ai_section(a, p)
+            purpose += [t("no_description"), ""]
+        if purpose:
+            auto.append((t("purpose"), purpose))
         if a.summary:
-            body += [f"## {t('in_short')}", "", a.summary, ""]
+            auto.append((t("in_short"), [a.summary, ""]))
         if a.narrative:
-            body += [f"## {t('narrative')}", ""]
-            for para in a.narrative:
-                body += [para, ""]
+            auto.append((t("narrative"), [x for para in a.narrative for x in (para, "")]))
+        what = [*(self.bullet_lines(steps) or [t("none")]), ""]
+        by_area: dict[str, list[str]] = defaultdict(list)
+        for name, area, _ in a.affected:
+            by_area[area or t("no_area")].append(name)
+        affects = [f"- **{area}:** {', '.join(sorted(set(by_area[area]), key=natural))}"
+                   for area in sorted(by_area, key=lambda x: (x == t("no_area"), x))] or [t("affects_none")]
+        affects.append("")
 
-        body += self._guard(a.errors, "steps", self.step_section, a) or []
+        if ai_top:
+            body += flow_block
+            if desc:
+                body += [f"## {t('purpose')}", "", desc, ""]
+            body += self.ai_section(a, p)
+        else:
+            for title, part in auto:
+                body += [f"## {title}", "", *part]
+                if title == t("purpose"):
+                    body += self.ai_section(a, p)
+            body += flow_block
+
 
         if item.kind == "automation":
             trig = get_triggers(cfg)
@@ -529,20 +550,9 @@ class MarkdownRenderer:
                 body.append(f"- {md_escape(label)}{extra} (`{name}`)")
             body.append("")
 
-        body += [f"## {t('what_section')}", ""]
-        steps = self._guard(a.errors, "actions", lambda: self.ex.actions(get_actions(cfg))) or []
-        body += self.bullet_lines(steps) or [t("none")]
-        body.append("")
-
-        body += [f"## {t('affects')}", ""]
-        by_area: dict[str, list[str]] = defaultdict(list)
-        for name, area, _ in a.affected:
-            by_area[area or t("no_area")].append(name)
-        for area in sorted(by_area, key=lambda x: (x == t("no_area"), x)):
-            body.append(f"- **{area}:** {', '.join(sorted(set(by_area[area]), key=natural))}")
-        if not by_area:
-            body.append(t("affects_none"))
-        body.append("")
+        if not ai_top:
+            body += [f"## {t('what_section')}", "", *what]
+            body += [f"## {t('affects')}", "", *affects]
 
         body += self.trouble_section(a)
         body += self.connections(a, dashboards, callers)
@@ -553,6 +563,11 @@ class MarkdownRenderer:
         if a.terms:
             links = [self.link(p, f"glossary.md#{slugify(t(f'gl_{k}_title'))}", t(f"gl_{k}_title")) for k in a.terms]
             body += [f"_{t('terms_on_page')}: " + " · ".join(links) + "_", ""]
+
+        if ai_top:
+            body += [f"## {t('auto_text')}", "", f"_{t('auto_text_intro')}_", ""]
+            for title, part in [*auto, (t("what_section"), what), (t("affects"), affects)]:
+                body += [f"### {title}", "", *part]
 
         body += [f"## {t('technical')}", ""]
         ids = []
@@ -578,7 +593,7 @@ class MarkdownRenderer:
         meta = {
             "state": item.state or "", "state_text": self.t.state(item.state) if item.state else "",
             "last_triggered": item.last_triggered or "", "labels": list(item.labels),
-            "warnings": len(a.quirks), "flow": flow,
+            "warnings": len(a.quirks), "flow": flow, "ai_flow": ai_top,
         }
         self.add(p, a.title, item.kind, body, link=ha_link, meta=meta, labels=item.labels, areas=areas,
                  dashboards=[d.title for d in dashboards])
@@ -618,10 +633,12 @@ class MarkdownRenderer:
         body.append("")
         return body
 
-    def step_section(self, a: Analyzed) -> list[str]:
+    def step_section(self, a: Analyzed) -> tuple[list[str], bool]:
         """„Worum geht es?“ und „Was dabei passiert“: Absicht und Gruppen von Claude/Gemini, einmal gekennzeichnet.
 
-        Nur, wenn es für die Seite einen gespeicherten Ablauf gibt; der automatische Text bleibt als Fallback stehen.
+        Liefert (Abschnitt, oben). „oben“ ist wahr, wenn Absicht und Gruppen vorliegen und nichts „bitte prüfen“ ist:
+        Dann ersetzt der Ablauf oben den automatischen Text, der eingeklappt nach unten wandert. Sonst bleibt der
+        automatische Text oben und der Ablauf steht darunter.
         """
         from .step_notes import STALE, StepInfo, fingerprint, resolve, step_key, step_signature  # noqa: PLC0415
 
@@ -633,12 +650,14 @@ class MarkdownRenderer:
         self.step_infos[a.path] = infos
         flow = self._step_notes.get(a.path)
         if not infos or not flow or not (flow.get("intent") or flow.get("groups")):
-            return []
+            return [], False
         t = self.t
         views, loose = resolve(infos, flow)
         body: list[str] = []
+        changed = any(v.status == STALE for v in views) or len(views) < len(flow.get("groups", []))
         if flow.get("intent"):
-            body += [f"## {t('flow_intent')}", "", flow["intent"], ""]
+            warn = f" _{t('step_stale')}_" if changed and not views else ""
+            body += [f"## {t('flow_intent')}", "", flow["intent"] + warn, ""]
         if views:
             body += [f"## {t('flow_groups')}", ""]
             for n, view in enumerate(views, 1):
@@ -647,8 +666,8 @@ class MarkdownRenderer:
             body.append("")
         by = t("step_by", model=flow.get("model", ""), ts=flow.get("ts", ""))
         more = f" · _{t('step_open', n=len(loose))}_" if loose and views else ""
-        body += [f"_{by} · {t('step_ai_hint')}_{more}", ""]
-        return body
+        body += [f"_{by}_{more}", ""]
+        return body, bool(flow.get("intent") and views and not changed)
 
     def ai_section(self, a: Analyzed, path: str) -> list[str]:
         """Optionaler, klar gekennzeichneter KI-Abschnitt. Ohne KI-Cache bleibt er leer."""

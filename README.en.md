@@ -177,7 +177,11 @@ On every automation and script page the automatically generated text is the reli
 
 - Workflow for the assistant: `ha_auto_wiki.get_steps` (`path`) shows the numbered steps, the stored summary and the steps that do not have a group yet. Then `ha_auto_wiki.save_flow` (`path`, `intent`, `groups`, optional `model`) saves the summary. Each group has `title`, `text` and the step numbers `steps`.
 - Groups are attached to their steps (name, otherwise content), not to their position. If a step changes, only its group is marked "please check"; the rest stays.
-- The "AI-generated" label appears once at the end, not per line. Steps without a group carry the hint "can be extended by AI".
+- **Where it appears:** if an intent and groups are stored and nothing is marked "please check", the summary is at the very top. It replaces "In short" and "What happens then?" there. The automatically generated sections (purpose with pattern, In short, How it plays out, What happens then?, What does it affect?) are then folded under "Automatic description" before the technical details. A description you wrote yourself for the automation stays at the top.
+- **If something is marked "please check":** the automatic text moves back to the top and the summary sits below it. So nobody reads an outdated sentence first.
+- The assistant cannot change the automatic sections, only its own summary.
+- The label (model and date) appears once at the end of the summary, not per line. If some steps have no group yet, it says how many.
+- Per-step explanations from version 0.11.0 are not carried over. The assistant writes the summary once again.
 - `save_flow` replaces the former service `save_step_explanations`.
 
 ## Cleaning up orphaned pages
