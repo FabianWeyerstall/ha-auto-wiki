@@ -3,6 +3,16 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.11.2
+
+**Deutsch**
+- README aufgeteilt: `README.md` ist jetzt komplett Deutsch, `README.en.md` komplett Englisch, mit Sprachumschalter oben. Kein Sprachmix mehr innerhalb einer Seite.
+- README auf Stand gebracht: Dienste `get_steps`, `save_flow`, `orphans`, `delete_orphans`, `export`, `backup_now`, Werkzeuge `wiki_changes`/`wiki_get_steps`/`wiki_save_flow`/`wiki_project_log`, Tabelle aller Einstellungen, Abschnitte „Ablauf in Alltagssprache“ und „Verwaiste Seiten aufräumen“.
+
+**English**
+- README split: `README.md` is now entirely German, `README.en.md` entirely English, with a language switch at the top. No more mixed languages within one page.
+- README brought up to date: services `get_steps`, `save_flow`, `orphans`, `delete_orphans`, `export`, `backup_now`, tools `wiki_changes`/`wiki_get_steps`/`wiki_save_flow`/`wiki_project_log`, a table of all settings, sections "Flow in plain language" and "Cleaning up orphaned pages".
+
 ## 0.11.1
 
 **Deutsch**
