@@ -7,7 +7,7 @@ from pathlib import Path
 from homeassistant.core import HomeAssistant
 
 from custom_components.ha_auto_wiki.const import DOMAIN
-from custom_components.ha_auto_wiki.step_notes import NONE, OK, STALE, StepInfo, fingerprint, match, step_key, step_signature
+from custom_components.ha_auto_wiki.step_notes import OK, STALE, StepInfo, StepNotes, fingerprint, resolve, step_key, step_signature
 
 from .test_ai import _setup, _settle
 
@@ -16,61 +16,67 @@ def infos(*steps):
     return [StepInfo(i, step_key(s), fingerprint(s), step_signature(s), "x") for i, s in enumerate(steps, 1)]
 
 
-def note(info, text="t"):
-    return {"key": info.key, "fp": info.fp, "sig": info.sig, "idx": info.n, "text": text}
+def shutter(n):
+    return {"action": "cover.open_cover", "target": {"entity_id": f"cover.r{n}"}}
 
 
-A = {"action": "light.turn_off", "target": {"entity_id": "light.a"}}
-B = {"delay": 5}
-C = {"action": "notify.x", "data": {"message": "hi"}}
+def flow_for(old, *groups):
+    store = StepNotes.__new__(StepNotes)
+    store.flows = {}
+    store.put("p", old, "Absicht", [(t, "x", n) for t, n in groups], "Claude", "2026-12-09")
+    return store.flows["p"]
 
 
-def test_unchanged_steps_follow_when_inserted_or_reordered():
-    old = infos(A, B)
-    notes = [note(old[0], "a"), note(old[1], "b")]
-    new = infos(C, B, A)
-    res = match(new, notes)
-    assert [s for _, s in res] == [NONE, OK, OK]
-    assert res[1][0]["text"] == "b" and res[2][0]["text"] == "a"
+def test_groups_survive_insert_reorder_and_removed_steps():
+    old = infos(*[shutter(n) for n in range(1, 5)])
+    flow = flow_for(old, ("EG", [1, 2]), ("DG", [3, 4]))
+    new = infos({"delay": 1}, shutter(3), shutter(4), shutter(1), shutter(2))
+    views, loose = resolve(new, flow)
+    assert [v.group["title"] for v in views] == ["DG", "EG"] and all(v.status == OK for v in views)
+    assert loose == [1]  # eingefügter Schritt ohne Gruppe
 
 
-def test_only_changed_step_is_stale():
-    old = infos(A, B, C)
-    notes = [note(i, str(i.n)) for i in old]
-    changed = {"action": "light.turn_off", "target": {"entity_id": "light.other"}}
-    res = match(infos(changed, B, C), notes)
-    assert [s for _, s in res] == [STALE, OK, OK]
-    assert res[0][0]["text"] == "1"
+def test_changed_step_marks_only_its_group_stale():
+    old = infos(*[shutter(n) for n in range(1, 5)])
+    flow = flow_for(old, ("EG", [1, 2]), ("DG", [3, 4]))
+    changed = infos(shutter(1), shutter(2), shutter(3), {"action": "cover.close_cover", "target": {"entity_id": "cover.r4"}})
+    views, loose = resolve(changed, flow)
+    assert [(v.group["title"], v.status) for v in views] == [("EG", OK), ("DG", STALE)] and loose == []
 
 
-def test_alias_keeps_note_when_content_changes():
-    a1 = {"alias": "Licht aus", "action": "light.turn_off"}
-    a2 = {"alias": "Licht aus", "action": "light.turn_on"}
-    res = match(infos(B, a2), [note(infos(a1)[0], "x")])
-    assert [s for _, s in res] == [NONE, STALE]
+def test_overlapping_or_invalid_groups_rejected():
+    import pytest
+
+    old = infos(shutter(1), shutter(2))
+    store = StepNotes.__new__(StepNotes)
+    store.flows = {}
+    with pytest.raises(ValueError):
+        store.put("p", old, "", [("a", "x", [1]), ("b", "x", [1, 2])], "m", "d")
+    with pytest.raises(ValueError):
+        store.put("p", old, "", [("a", "x", [3])], "m", "d")
 
 
-async def test_steps_services_render_keep_and_mark_stale(hass: HomeAssistant, tmp_path: Path):
+async def test_flow_services_render_once_and_mark_stale(hass: HomeAssistant, tmp_path: Path):
     await _setup(hass, tmp_path, ai_enabled=True, ai_provider="mcp")
     await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
     await _settle(hass)
     page = tmp_path / "wiki" / "automations" / "flur.md"
-    assert "Schritt für Schritt" not in page.read_text(encoding="utf-8")
+    assert "Worum geht es?" not in page.read_text(encoding="utf-8")
     res = await hass.services.async_call(DOMAIN, "get_steps", {"path": "automations/flur.md"}, blocking=True, return_response=True)
-    assert [s["status"] for s in res["steps"]] == ["none"]
-    await hass.services.async_call(DOMAIN, "save_step_explanations", {
-        "path": "automations/flur.md", "steps": [{"step": 1, "text": "Macht das Flurlicht an."}], "model": "Claude"}, blocking=True)
+    assert len(res["steps"]) == 1 and res["unexplained_steps"] == [1] and res["groups"] == []
+    await hass.services.async_call(DOMAIN, "save_flow", {
+        "path": "automations/flur.md", "intent": "Das Flurlicht geht bei Bewegung an.",
+        "groups": [{"title": "Licht an", "text": "Das Flurlicht wird eingeschaltet.", "steps": [1]}], "model": "Claude"}, blocking=True)
     await _settle(hass)
     text = page.read_text(encoding="utf-8")
-    assert "Schritt für Schritt" in text and "Macht das Flurlicht an." in text and "Claude" in text
-    # Schritt ändert sich: Erklärung bleibt, wird als „prüfen“ markiert
+    assert "Worum geht es?" in text and "Das Flurlicht geht bei Bewegung an." in text and "**Licht an**" in text
+    assert text.count("Claude, ") == 1 and "kann von KI erweitert werden" in text
     manager = next(iter(hass.data[DOMAIN].values()))
-    entries = manager.step_notes.entries["automations/flur.md"]
-    entries[0]["fp"] = "alt"
+    manager.step_notes.flows["automations/flur.md"]["groups"][0]["items"][0]["fp"] = "alt"
     await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
     await _settle(hass)
     text = page.read_text(encoding="utf-8")
-    assert "Macht das Flurlicht an." in text and "bitte prüfen" in text
+    assert "**Licht an**" in text and "bitte prüfen" in text
 
 
 async def test_orphan_list_manual_and_automatic_delete(hass: HomeAssistant, tmp_path: Path):
