@@ -23,6 +23,91 @@ _English: Auto Wiki turns your Home Assistant setup into a self-updating Markdow
 > **Gut zu wissen:** Das Wiki wird bei jedem Neustart von Home Assistant und nach jeder Änderung an Automationen, Skripten, Dashboards oder Geräten automatisch neu erstellt. Deine Notizen, „Idee und Vision“, die Notfallseite und eigene Seiten bleiben dabei erhalten.
 > _The wiki is rebuilt automatically on every restart and after every change; your notes, vision, emergency page and custom pages are kept._
 
+## Warum es Auto Wiki gibt
+
+Ein Smart Home wächst über Jahre: Hier eine Automation, dort ein Skript, dazu Dashboards, Helfer und Geräte. Irgendwann weiß nur noch eine Person, wie alles zusammenhängt, und selbst die hat nach einem Jahr vergessen, warum etwas so gebaut wurde. Home Assistant selbst zeigt zu jeder Automation nur ihre Einstellungen oder YAML-Code, aber nirgends „Was macht mein System eigentlich insgesamt?“.
+
+Auto Wiki entstand, damit das System **auch ohne den Erbauer verständlich bleibt**: für Partner, Familie oder Hinterbliebene ohne Technikwissen, für Helfer, die einspringen, und für dich selbst in einem Jahr.
+
+### Welche Probleme es löst
+
+| Problem | Was Auto Wiki daraus macht |
+|---|---|
+| „Was macht diese Automation überhaupt?“ | Eine Seite pro Automation in Alltagssprache: Zweck, Auslöser, Bedingungen und Ablauf als Sätze statt YAML |
+| „Warum ist das so gebaut?“ | Platz für „Idee und Vision“ und Notizen, die beim Neuerzeugen nie überschrieben werden |
+| „Was hängt wovon ab?“ | Zusammenhänge: welche Dashboards, Helfer, Räume und Skripte zu einer Automation gehören, plus Diagramm |
+| „Das Wiki ist veraltet, bevor es fertig ist“ | Es entsteht automatisch aus Home Assistant und aktualisiert sich bei jeder Änderung |
+| „Etwas geht nicht, wo fange ich an?“ | Auf jeder Automation eine Prüfliste „Wenn es nicht klappt“ ohne Fachwissen |
+| „Ich will nichts in die Cloud schicken“ | Alles läuft lokal, KI ist optional und standardmäßig aus; Passwörter und Tokens werden vor dem Schreiben geschwärzt |
+
+## So sieht es aus
+
+_Die Bilder zeigen die Demo-Daten aus den Tests des Projekts (ein Grill-Projekt, ein paar Alltags-Automationen), keine echte Installation. Das Panel läuft dabei im Browser mit nachgebauter Home-Assistant-Oberfläche, die Seiten stammen unverändert aus dem Auto-Wiki-Code._
+
+**Übersicht: „Das große Ganze“** mit Seitenleiste, Suche und Gliederung der Seite:
+
+![Übersicht](docs/screenshots/uebersicht.png)
+
+**Themen-Landkarte:** alles nach Themen sortiert, mit Hinweis, wie sicher die Zuordnung ist:
+
+![Themen-Landkarte](docs/screenshots/landkarte.png)
+
+**Diagramm:** Themen, Automationen, Skripte, Dashboards und Geräte als Karte (Ziehen, Zoomen, Klick auf einen Knoten zeigt die Verbindungen):
+
+![Diagramm](docs/screenshots/diagramm.png)
+
+### Vergleich: normale Automation und Automation mit Auto Wiki
+
+Als Beispiel dient eine echte Automation aus der Demo, der „BBQ Garraum-Wächter“.
+
+**1. So sieht sie in Home Assistant aus (YAML, Ausschnitt):**
+
+```yaml
+triggers:
+- trigger: numeric_state
+  entity_id: sensor.grill_garraum
+  above: 160
+  id: zu_heiss
+- trigger: numeric_state
+  entity_id: sensor.grill_garraum
+  below: 90
+  id: zu_kalt
+  for: 00:05:00
+actions:
+- choose:
+  - conditions:
+    - condition: trigger
+      id: zu_heiss
+    sequence:
+    - action: notify.mobile_app_pixel
+      data:
+        message: Garraum zu heiß!
+  # … weitere Fälle, if, wait_template …
+```
+
+Das kann nur lesen, wer YAML, `choose`, Trigger-IDs und Entitäts-Kennungen kennt.
+
+**2. So erklärt sie Auto Wiki lokal, ohne KI** (erzeugt aus dem YAML, Auszug der Seite):
+
+> **Zweck:** Warnt, wenn der Garraum zu heiß oder zu kalt wird und schaltet abends das Terrassenlicht ein.
+>
+> **So läuft es ab:** Als Erstes unterscheidet sie die Fälle: falls der Auslöser „zu_heiss“ war, sendet sie eine Benachrichtigung an das Handy „pixel“: „Garraum zu heiß!“; falls der Auslöser „zu_kalt“ war, … Danach prüft sie: falls die Sonne „unter dem Horizont“ ist, schaltet sie Terrassenlicht ein (Helligkeit 60 %). Zum Schluss wartet sie, bis Grillthermometer online „an“ ist (höchstens 10 Minuten).
+
+Dazu kommen Wenn/Dann-Kacheln, „Wann läuft sie?“, „Wenn es nicht klappt“, Eigenheiten und die Geräte-Tabelle. Dieser Text ist immer die verlässliche Basis.
+
+**3. Mit optionaler KI-Erklärung** (Abschnitt „KI-Erklärung“ zusätzlich, klar als KI-generiert gekennzeichnet):
+
+![Automation mit KI-Erklärung](docs/screenshots/automation-ki.png)
+
+Die KI erklärt das **Warum** („Der Grill soll sich selbst überwachen …“) und was man wissen sollte („Fällt das Thermometer aus, …“), die lokale Erklärung das **Was genau**. Der KI-Text auf dem Bild ist ein von Hand geschriebener Beispieltext im Format, wie ihn ein Assistent über `save_explanation` speichert; er ist nicht von einem Modell für diese Anleitung erzeugt worden. Zum Vergleich ohne KI: [Seite ohne KI-Erklärung](docs/screenshots/automation-lokal.png).
+
+| | Normale Automation | Auto Wiki lokal | Auto Wiki + KI (optional) |
+|---|---|---|---|
+| Verständlich ohne Vorwissen | nein (YAML) | ja, Satz für Satz | ja, zusätzlich mit Sinn und Hintergrund |
+| Aktuell nach Änderungen | – | automatisch | wird bei Änderung neu erklärt |
+| Kann sich irren | – | nein, regelbasiert, aber nüchtern | ja, deshalb gekennzeichnet |
+| Daten verlassen das Haus | – | nie | nur bei Cloud-Anbietern, vorher geschwärzt |
+
 ## Was drin ist
 
 | Bereich | Was das Wiki zeigt |
