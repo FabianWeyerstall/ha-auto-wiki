@@ -16,10 +16,9 @@ from homeassistant.helpers import entity_registry as er, label_registry as lr
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.storage import Store
 
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.util import dt as dt_util
 
-from .ai import PROVIDER_AI_TASK, AiCache, AiError, AiSettings, async_complete, async_complete_ai_task, build_prompt, content_hash
+from .ai import AiCache, AiError, AiSettings, async_complete_ai_task, build_prompt, content_hash
 from .collector import async_collect
 from .step_notes import StepNotes, resolve as step_resolve
 from .const import (
@@ -659,7 +658,6 @@ class WikiManager:
             self._ai_task = self.hass.async_create_background_task(self._ai_fill(missing, secrets), f"{DOMAIN}_ai_fill")
 
     async def _ai_fill(self, missing: list[tuple[Any, str]], secrets: set[str]) -> None:
-        session = async_get_clientsession(self.hass)
         redactor = Redactor(secrets)
         semaphore = asyncio.Semaphore(2)
         generated = 0
@@ -669,10 +667,7 @@ class WikiManager:
             async with semaphore:
                 try:
                     prompt = build_prompt(item, self.language, redactor)
-                    if self.ai.provider == PROVIDER_AI_TASK:
-                        text = await async_complete_ai_task(self.hass, self.ai, self.language, prompt, item.kind)
-                    else:
-                        text = await async_complete(session, self.ai, self.language, prompt, item.kind)
+                    text = await async_complete_ai_task(self.hass, self.ai, self.language, prompt, item.kind)
                 except AiError as err:
                     _LOGGER.warning("KI-Erklärung für %s fehlgeschlagen (%s), der lokale Text bleibt", item.path, type(err).__name__)
                     self.ai_cache.set_failed(item.path, digest, dt_util.utcnow().timestamp() + 3600)

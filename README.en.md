@@ -105,7 +105,7 @@ The AI explains the **why** ("The grill is meant to watch itself …") and what 
 | Understandable without prior knowledge | no (YAML) | yes, sentence by sentence | yes, plus purpose and background |
 | Up to date after changes | – | automatic | re-explained on change |
 | Can be wrong | – | no, rule-based but sober | yes, which is why it is marked |
-| Data leaves the house | – | never | only with cloud providers, redacted first |
+| Data leaves the house | – | never | with MCP never from Auto Wiki; with AI Task only if the HA AI runs in the cloud, redacted first |
 
 ## What is in it
 
@@ -196,17 +196,16 @@ If an automation, script or dashboard disappears but its page contains notes, th
 
 The local, rule-based text is always the basis. In addition, an AI can add a short section **"AI explanation"** per automation/script ("Idea" and "Good to know"). Enable it: integration → Configure → "Add AI explanations".
 
-- **Providers (four ways; without your own key it works via MCP or the HA AI):**
+- **Two ways, neither needs an API key in the wiki:**
   - **MCP (default when enabled):** Auto Wiki sends nothing itself; your AI assistant fetches the pages and saves its texts (marked, redacted once more, 10 to 4000 characters). There are two ways, depending on how your assistant is connected:
     - **A: HA's "Model Context Protocol Server"** (integration `mcp_server`): additionally select the LLM API **"Auto Wiki"** there. Tools: `wiki_changes`, `wiki_pending_explanations`, `wiki_get_page`, `wiki_search`, `wiki_save_explanation`, `wiki_get_steps`, `wiki_save_flow` (all others under "Working with Claude").
     - **B: ha-mcp add-on or any other MCP server that can call HA services:** nothing more to set up. Auto Wiki offers the same functions as services: `ha_auto_wiki.changes` (what is new or open), `ha_auto_wiki.pending_explanations`, `ha_auto_wiki.get_page` (`path`), `ha_auto_wiki.search` (`query`, optional `kind`), `ha_auto_wiki.get_steps` (`path`), all with a response, and `ha_auto_wiki.save_explanation` (`path`, `text`, optional `model`; without it the label reads "AI-generated (via MCP, date)"), plus `ha_auto_wiki.save_flow` (intent and groups, see above). `pending_explanations` and `save_explanation` report an error with a hint if the AI explanation is switched off.
     - **Example prompt:** "Call the Home Assistant service `ha_auto_wiki.pending_explanations`. Read each open page with `ha_auto_wiki.get_page`, write two short paragraphs for beginners ("Idea:" and "Good to know:", at most 120 words, no passwords or webhook IDs) and save them with `ha_auto_wiki.save_explanation`." (For way A: the same steps with the `wiki_*` tools.)
-  - **Home Assistant AI (AI Task):** uses the AI set up in HA (optionally a specific AI Task entity).
-  - **Anthropic** (Claude, your own API key, default model `claude-haiku-5-5`) or a local, OpenAI-compatible model such as Ollama (`http://localhost:11434/v1`, no key needed, the data does not leave your network).
-- **Privacy:** What is sent is the name, description, configuration (YAML) and the local text of the one page. Values from `secrets.yaml`, passwords, tokens, API keys and webhook IDs are removed first. With Anthropic the remaining content (entity names, actions) leaves your home, with a local model it does not.
+  - **Home Assistant AI (AI Task):** uses the AI set up in HA (optionally a specific AI Task entity). Which provider is behind it (cloud or local, e.g. Ollama) is set in Home Assistant.
+- **Privacy:** What is sent is the name, description, configuration (YAML) and the local text of the one page. Values from `secrets.yaml`, passwords, tokens, API keys and webhook IDs are removed first. Data is sent only with AI Task, to the AI you set up in Home Assistant. Whether it leaves your home depends on that AI.
 - **Cache:** Results are stored per page in the cache (`.storage/ha_auto_wiki_ai`) and regenerated only when the configuration, language or model changes. Per run at most as many new explanations are requested as configured (default 25), so the first round does not run away with many automations.
-- **Labelling:** Every AI section is marked "🤖 AI-generated (model, date)" and may contain mistakes. If the AI fails (network, key, limit), the page stays unchanged and local; failed pages are retried only after an hour.
-- As with all HA integrations, the API key is stored unencrypted in `.storage/core.config_entries`.
+- **Labelling:** Every AI section is marked "🤖 AI-generated (model, date)" and may contain mistakes. If the AI fails (network, limit), the page stays unchanged and local; failed pages are retried only after an hour.
+- Up to version 0.11 there were also the direct providers Anthropic and OpenAI-compatible. On update, an API key stored for them is deleted from the configuration and the way is switched to MCP. To keep automatic explanations, choose "Home Assistant AI (AI Task)".
 
 ## Backup and history
 

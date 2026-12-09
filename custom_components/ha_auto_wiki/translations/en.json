@@ -23,26 +23,19 @@
       },
       "ai": {
         "title": "AI explanations",
-        "description": "In addition to the local text, an AI can write a short explanation per automation/script. Name, configuration and the local text are sent to the provider; passwords, webhook ids and values from secrets.yaml are removed first. With a local model (e.g. Ollama, OpenAI-compatible) nothing leaves your network. Results are cached and only regenerated when something changes. They are marked as AI-generated in the wiki. Provider MCP: nothing is sent from here. In the “Model Context Protocol Server” integration, additionally select the API “Auto Wiki”; your AI assistant can then read pages and save explanations.",
+        "description": "In addition to the local text, an AI can write a short explanation for each automation/script. The local text always stays below it. Two ways: MCP (recommended): nothing is sent from here, your AI assistant (e.g. via ha-mcp or the “Model Context Protocol Server” integration with the API “Auto Wiki”) reads the pages and saves explanations. Home Assistant AI (AI Task): Auto Wiki sends the name, configuration and local text to the AI set up in Home Assistant; passwords, webhook ids and values from secrets.yaml are removed first. Results are cached and only regenerated when something changes. In the wiki they are marked as AI-generated.",
         "data": {
           "ai_provider": "Provider",
-          "ai_api_key": "API key",
-          "ai_model": "Model (empty = default)",
-          "ai_base_url": "Server URL (empty = default)",
           "ai_max_per_run": "Max. new explanations per run",
           "ai_task_entity": "AI Task entity (empty = default)"
         },
         "data_description": {
-          "ai_api_key": "Only required for Anthropic. Leave empty for local models.",
-          "ai_base_url": "Anthropic: leave empty. Local model e.g. http://localhost:11434/v1",
           "ai_task_entity": "Only for the Home Assistant AI provider."
         }
       }
     },
     "error": {
       "invalid_output_dir": "Please enter a sub folder of /config, e.g. “wiki”.",
-      "ai_key_required": "An API key is required for Anthropic.",
-      "ai_url_invalid": "Please enter an address starting with http:// or https://.",
       "invalid_backup_dir": "Please enter an absolute path, e.g. /share/wiki-copy."
     },
     "abort": {
@@ -73,26 +66,19 @@
       },
       "ai": {
         "title": "AI explanations",
-        "description": "In addition to the local text, an AI can write a short explanation per automation/script. Name, configuration and the local text are sent to the provider; passwords, webhook ids and values from secrets.yaml are removed first. With a local model (e.g. Ollama, OpenAI-compatible) nothing leaves your network. Results are cached and only regenerated when something changes. They are marked as AI-generated in the wiki. Provider MCP: nothing is sent from here. In the “Model Context Protocol Server” integration, additionally select the API “Auto Wiki”; your AI assistant can then read pages and save explanations.",
+        "description": "In addition to the local text, an AI can write a short explanation for each automation/script. The local text always stays below it. Two ways: MCP (recommended): nothing is sent from here, your AI assistant (e.g. via ha-mcp or the “Model Context Protocol Server” integration with the API “Auto Wiki”) reads the pages and saves explanations. Home Assistant AI (AI Task): Auto Wiki sends the name, configuration and local text to the AI set up in Home Assistant; passwords, webhook ids and values from secrets.yaml are removed first. Results are cached and only regenerated when something changes. In the wiki they are marked as AI-generated.",
         "data": {
           "ai_provider": "Provider",
-          "ai_api_key": "API key",
-          "ai_model": "Model (empty = default)",
-          "ai_base_url": "Server URL (empty = default)",
           "ai_max_per_run": "Max. new explanations per run",
           "ai_task_entity": "AI Task entity (empty = default)"
         },
         "data_description": {
-          "ai_api_key": "Only required for Anthropic. Leave empty for local models.",
-          "ai_base_url": "Anthropic: leave empty. Local model e.g. http://localhost:11434/v1",
           "ai_task_entity": "Only for the Home Assistant AI provider."
         }
       }
     },
     "error": {
       "invalid_output_dir": "Please enter a sub folder of /config, e.g. “wiki”.",
-      "ai_key_required": "An API key is required for Anthropic.",
-      "ai_url_invalid": "Please enter an address starting with http:// or https://.",
       "invalid_backup_dir": "Please enter an absolute path, e.g. /share/wiki-copy."
     }
   },
@@ -105,8 +91,6 @@
     },
     "ai_provider": {
       "options": {
-        "anthropic": "Anthropic (Claude, own API key)",
-        "openai_compatible": "Local/OpenAI-compatible model (e.g. Ollama)",
         "mcp": "MCP: your AI assistant writes the explanations (no API key needed)",
         "ai_task": "Home Assistant AI (AI Task)"
       }

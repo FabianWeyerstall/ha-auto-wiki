@@ -18,17 +18,12 @@ from homeassistant.helpers.selector import (
     SelectSelectorConfig,
     SelectSelectorMode,
     TextSelector,
-    TextSelectorConfig,
-    TextSelectorType,
 )
 
-from .ai import DEFAULT_MAX_PER_RUN, PROVIDER_ANTHROPIC, PROVIDER_MCP, PROVIDER_OPENAI, PROVIDERS
+from .ai import DEFAULT_MAX_PER_RUN, PROVIDER_MCP, PROVIDERS
 from .const import (
-    CONF_AI_API_KEY,
-    CONF_AI_BASE_URL,
     CONF_AI_ENABLED,
     CONF_AI_MAX,
-    CONF_AI_MODEL,
     CONF_AI_PROVIDER,
     CONF_AI_TASK_ENTITY,
     CONF_BACKUP_DIR,
@@ -74,11 +69,6 @@ def _ai_schema(defaults: dict[str, Any]) -> vol.Schema:
             vol.Optional(CONF_AI_TASK_ENTITY, description={"suggested_value": defaults.get(CONF_AI_TASK_ENTITY) or None}): EntitySelector(
                 EntitySelectorConfig(domain="ai_task")
             ),
-            vol.Optional(CONF_AI_API_KEY, default=defaults.get(CONF_AI_API_KEY, "")): TextSelector(
-                TextSelectorConfig(type=TextSelectorType.PASSWORD)
-            ),
-            vol.Optional(CONF_AI_MODEL, default=defaults.get(CONF_AI_MODEL, "")): TextSelector(),
-            vol.Optional(CONF_AI_BASE_URL, default=defaults.get(CONF_AI_BASE_URL, "")): TextSelector(),
             vol.Required(CONF_AI_MAX, default=defaults.get(CONF_AI_MAX, DEFAULT_MAX_PER_RUN)): NumberSelector(
                 NumberSelectorConfig(min=1, max=500, step=1, mode="box")
             ),
@@ -99,18 +89,7 @@ def _validate(user_input: dict[str, Any]) -> dict[str, str]:
 
 
 def _validate_ai(user_input: dict[str, Any]) -> dict[str, str]:
-    provider = user_input.get(CONF_AI_PROVIDER)
-    key = str(user_input.get(CONF_AI_API_KEY) or "").strip()
-    url = str(user_input.get(CONF_AI_BASE_URL) or "").strip()
-    user_input[CONF_AI_API_KEY] = key
-    user_input[CONF_AI_BASE_URL] = url
     user_input[CONF_AI_MAX] = int(user_input.get(CONF_AI_MAX) or DEFAULT_MAX_PER_RUN)
-    if provider == PROVIDER_ANTHROPIC and not key:
-        return {CONF_AI_API_KEY: "ai_key_required"}
-    if provider == PROVIDER_OPENAI and not url.startswith(("http://", "https://")):
-        return {CONF_AI_BASE_URL: "ai_url_invalid"}
-    if url and not url.startswith(("http://", "https://")):
-        return {CONF_AI_BASE_URL: "ai_url_invalid"}
     return {}
 
 
@@ -133,7 +112,7 @@ class _AiStepMixin:
 
 
 class AutoWikiConfigFlow(_AiStepMixin, ConfigFlow, domain=DOMAIN):
-    VERSION = 1
+    VERSION = 2  # 2: direkte KI-Anbieter (Anthropic, OpenAI-kompatibel) entfernt, siehe async_migrate_entry
 
     async def _async_finish(self, data: dict[str, Any]) -> ConfigFlowResult:
         return self.async_create_entry(title="Auto Wiki", data=data)

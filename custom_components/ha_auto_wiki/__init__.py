@@ -14,7 +14,7 @@ from homeassistant.core import CoreState, HomeAssistant
 from homeassistant.helpers import config_validation as cv, llm
 from homeassistant.helpers.typing import ConfigType
 
-from .ai import PROVIDER_MCP
+from .ai import PROVIDER_MCP, REMOVED_PROVIDERS
 from .const import DOMAIN, PANEL_COMPONENT, PANEL_ICON, PANEL_STATIC_URL, PANEL_URL_PATH, REBUILD_EVENTS, VERSION
 from .mcp_tools import API_ID, WikiLLMApi
 from . import services, websocket
@@ -28,6 +28,25 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     services.async_register(hass)
     websocket.async_register(hass)
+    return True
+
+
+async def async_migrate_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    """Version 1 -> 2: direkte KI-Anbieter entfernt. API-Schlüssel und Adressen werden aus der Konfiguration gelöscht."""
+    if entry.version > 2:
+        return False
+    if entry.version == 1:
+        def clean(values: dict) -> dict:
+            out = {k: v for k, v in values.items() if k not in ("ai_api_key", "ai_model", "ai_base_url")}
+            if out.get("ai_provider") in REMOVED_PROVIDERS:
+                out["ai_provider"] = PROVIDER_MCP
+                _LOGGER.warning(
+                    "Auto Wiki: Der KI-Anbieter %s wird nicht mehr unterstützt und wurde auf MCP umgestellt. "
+                    "Alternativ unter Konfigurieren „Home-Assistant-KI (AI Task)“ wählen.", values["ai_provider"],
+                )
+            return out
+
+        hass.config_entries.async_update_entry(entry, data=clean(dict(entry.data)), options=clean(dict(entry.options)), version=2)
     return True
 
 
