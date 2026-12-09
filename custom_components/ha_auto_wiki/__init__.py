@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from datetime import date, timedelta
 import re
 import base64
 import hashlib
@@ -29,9 +30,12 @@ from homeassistant.util import dt as dt_util
 
 from .ai import PROVIDER_AI_TASK, PROVIDER_MCP, AiCache, AiError, AiSettings, async_complete, async_complete_ai_task, build_prompt, content_hash
 from .collector import async_collect
+from .step_notes import StepNotes, match as step_match
 from .mcp_tools import API_ID, WikiLLMApi, async_register_services
 from .const import (
     BACKUP_EVERY_DAYS,
+    CONF_ORPHAN_CLEANUP,
+    ORPHAN_KEEP_DAYS,
     BACKUP_KEEP,
     CONF_BACKUP_DIR,
     CONF_READ_ACCESS,
@@ -59,7 +63,7 @@ from .renderer_markdown import MarkdownRenderer, Page
 from .custom_pages import CustomPage, CustomPageError, clean_fields, delete_custom_page, load_custom_pages, unique_path, write_custom_page
 from .project_log import PROJECT_CATEGORY, apply_entry, find_project, is_project_page
 from .setup_wizard import apply_emergency_answers, emergency_sections, progress, template_questions
-from .storage import NoteError, Redactor, current_section, has_real_notes, load_secret_values, save_note_file, write_pages
+from .storage import NoteError, Redactor, current_section, delete_orphans, has_real_notes, list_orphans, load_secret_values, save_note_file, write_pages
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -97,9 +101,12 @@ class WikiManager:
         self.show_panel: bool = opts.get(CONF_PANEL, True)
         self.backup_dir: str = str(opts.get(CONF_BACKUP_DIR) or "").strip()
         self.read_access: bool = bool(opts.get(CONF_READ_ACCESS, False))
+        self.orphan_cleanup: bool = bool(opts.get(CONF_ORPHAN_CLEANUP, False))
         self.read_secrets: bool = bool(opts.get(CONF_READ_SECRETS, True))
         self.ai = AiSettings.from_options(opts)
         self.ai_cache = AiCache(hass)
+        self.step_notes = StepNotes(hass)
+        self.step_infos: dict[str, list[Any]] = {}  # Seitenpfad -> Schritte (aus dem letzten Lauf)
         self._ai_task: asyncio.Task | None = None
         self.ai_pending = 0
         self.ai_index: dict[str, tuple[Any, str]] = {}  # Seitenpfad -> (AiInput, Hash)
@@ -147,6 +154,7 @@ class WikiManager:
         self._secrets = secrets
         if self.ai.usable:
             await self.ai_cache.async_load()
+            await self.step_notes.async_load()
             if self.ai_cache.scrub(Redactor(secrets)):
                 await self.ai_cache.async_save()
         # Rendern ist reines Python auf Kopien der Daten: im Executor, damit
@@ -163,9 +171,13 @@ class WikiManager:
             custom = await hass.async_add_executor_job(load_custom_pages, str(self.output_dir))
             self.custom = {c.path: c for c in custom}
         self.hist["rebaseline"] = self.hist.get("version") != VERSION
+        self.hist["orphan_cleanup"] = self.orphan_cleanup
+        step_out: dict[str, Any] = {}
         pages, ai_inputs, graph, unlabeled = await hass.async_add_executor_job(
-            _render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None, custom, self.hist
+            _render_and_redact, snapshot, secrets, self._ai_lookup if self.ai.usable else None, custom, self.hist,
+            self.step_notes.snapshot(), step_out,
         )
+        self.step_infos = step_out
         self.hist["hashes"] = self.hist["new_hashes"]
         self.hist["version"] = VERSION
         custom_pages = [p for p in pages if p.kind == "custom"]
@@ -176,6 +188,8 @@ class WikiManager:
             tuple(TEXTS[lang]["ov_vision_placeholder"] for lang in TEXTS),
             Redactor(secrets),
         )
+        if await self._orphans_update():
+            self.schedule()  # Liste hat sich geändert: Seite „Verwaiste Seiten“ neu schreiben
         for page in pages:
             page.text = result.pages.get(page.path, page.text)  # inkl. erhaltener Notizen
         self._mark_outdated_notes(pages, placeholders)
@@ -227,6 +241,69 @@ class WikiManager:
         self.ai_cache.set(path, entry[1], Redactor(self._secrets).redact(text), clean_model, dt_util.now().strftime("%Y-%m-%d"))
         await self.ai_cache.async_save()
         self.schedule()
+
+    async def _orphans_update(self, delete: list[str] | None = None) -> bool:
+        """Liste der verwaisten Seiten pflegen (Datum des ersten Fundes), nach 30 Tagen löschen, wenn gewünscht.
+
+        True, wenn sich die Liste gegenüber der zuletzt geschriebenen Seite geändert hat.
+        """
+        base = str(self.output_dir)
+        if delete:
+            await self.hass.async_add_executor_job(delete_orphans, base, delete)
+        found = await self.hass.async_add_executor_job(list_orphans, base)
+        today = dt_util.now().date()
+        seen: dict[str, str] = self.hist.get("orphan_seen", {})
+        seen = {o["path"]: seen.get(o["path"], today.isoformat()) for o in found}
+        if self.orphan_cleanup:
+            old = [p for p, d in seen.items() if (today - date.fromisoformat(d)).days >= ORPHAN_KEEP_DAYS]
+            if old:
+                gone = set(await self.hass.async_add_executor_job(delete_orphans, base, old))
+                found = [o for o in found if o["path"] not in gone]
+                seen = {p: d for p, d in seen.items() if p not in gone}
+        listing = [
+            {**o, "since": seen[o["path"]], "delete_on": (date.fromisoformat(seen[o["path"]]) + timedelta(days=ORPHAN_KEEP_DAYS)).isoformat()}
+            for o in found
+        ]
+        changed = listing != self.hist.get("orphan_list", [])
+        self.hist["orphan_seen"] = seen
+        self.hist["orphan_list"] = listing
+        if changed:
+            await self._hist_save()
+        return changed
+
+    async def async_orphans(self) -> list[dict[str, str]]:
+        if await self._orphans_update():
+            self.schedule()
+        return self.hist.get("orphan_list", [])
+
+    async def async_delete_orphans(self, paths: list[str] | None) -> list[str]:
+        listed = {o["path"] for o in await self.async_orphans()}
+        wanted = [p for p in (paths or sorted(listed)) if p in listed]
+        await self._orphans_update(delete=wanted)
+        self.schedule()
+        return wanted
+
+    def step_status(self, path: str) -> list[dict[str, Any]]:
+        """Schritte einer Seite mit Stand der Erklärung (für die MCP-Werkzeuge)."""
+        infos = self.step_infos.get(path)
+        if infos is None:
+            raise HomeAssistantError(f"Unknown automation/script page: {path}")
+        found = step_match(infos, self.step_notes.entries.get(path, []))
+        return [
+            {"step": i.n, "text": i.local, "status": st, "explanation": (note or {}).get("text", "")}
+            for i, (note, st) in zip(infos, found, strict=True)
+        ]
+
+    async def async_save_step_explanations(self, path: str, items: list[tuple[int, str]], model: str) -> int:
+        infos = self.step_infos.get(path)
+        if infos is None:
+            raise HomeAssistantError(f"Unknown automation/script page: {path}")
+        clean_model = " ".join(model.split())[:60] or "MCP"
+        redact = Redactor(self._secrets).redact
+        saved = self.step_notes.put(path, infos, [(n, redact(t)) for n, t in items], clean_model, dt_util.now().strftime("%Y-%m-%d"))
+        await self.step_notes.async_save()
+        self.schedule()
+        return saved
 
     def _emergency_page(self) -> CustomPage | None:
         title = Translator(self.language)("em_title")
@@ -596,9 +673,13 @@ class WikiManager:
             self.schedule()  # Seiten mit den neuen KI-Texten neu schreiben (und ggf. nächste Runde)
 
 
-def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None, custom: list[Any] | None = None, hist: dict[str, Any] | None = None) -> tuple[list[Page], list[Any], dict[str, Any], list[dict[str, Any]]]:
-    renderer = MarkdownRenderer(snapshot, ai_lookup if ai_lookup else None, custom)
+def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None, custom: list[Any] | None = None, hist: dict[str, Any] | None = None,
+                       step_notes: dict[str, Any] | None = None, step_out: dict[str, Any] | None = None) -> tuple[list[Page], list[Any], dict[str, Any], list[dict[str, Any]]]:
+    renderer = MarkdownRenderer(snapshot, ai_lookup if ai_lookup else None, custom, step_notes)
     pages = renderer.render()
+    if step_out is not None:
+        step_out.clear()
+        step_out.update(renderer.step_infos)
     redactor = Redactor(secrets)
     for page in pages:
         page.text = redactor.redact(page.text)
@@ -618,6 +699,8 @@ def _render_and_redact(snapshot: Any, secrets: set[str], ai_lookup: Any = None, 
         renderer.render_history(hist["log"], hist["since"])
         page = renderer.pages[-1]
         page.text = redactor.redact(page.text)
+        renderer.render_orphans(hist.get("orphan_list", []), ORPHAN_KEEP_DAYS if hist.get("orphan_cleanup") else None)
+        renderer.pages[-1].text = redactor.redact(renderer.pages[-1].text)
         pages = renderer.pages
     graph = renderer.system_map.to_graph() if getattr(renderer, "system_map", None) else {"nodes": [], "edges": []}
     graph = redactor.redact_obj(graph)
@@ -664,6 +747,26 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         if not managers:
             raise HomeAssistantError("Auto Wiki is not set up")
         return {"path": await managers[0].async_export(to_file=True)}
+
+    def _one_manager() -> WikiManager:
+        managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]
+        if not managers:
+            raise HomeAssistantError("Auto Wiki is not set up")
+        return managers[0]
+
+    async def _orphans(call: ServiceCall) -> dict[str, Any]:
+        found = await _one_manager().async_orphans()
+        return {"orphans": found, "total": len(found)}
+
+    async def _delete_orphans(call: ServiceCall) -> dict[str, Any]:
+        deleted = await _one_manager().async_delete_orphans(call.data.get("paths"))
+        return {"deleted": deleted, "total": len(deleted)}
+
+    hass.services.async_register(DOMAIN, "orphans", admin_only(hass, _orphans), schema=vol.Schema({}), supports_response=SupportsResponse.ONLY)
+    hass.services.async_register(
+        DOMAIN, "delete_orphans", admin_only(hass, _delete_orphans),
+        schema=vol.Schema({vol.Optional("paths"): vol.All([str], vol.Length(max=500))}), supports_response=SupportsResponse.OPTIONAL,
+    )
 
     async def _backup_now(call: ServiceCall) -> dict[str, str]:
         managers = [m for m in hass.data.get(DOMAIN, {}).values() if hasattr(m, "pages")]

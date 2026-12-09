@@ -361,3 +361,41 @@ def write_pages(
             os.replace(tmp, path)
             result.scrubbed += 1
     return result
+
+
+def list_orphans(base_dir: str) -> list[dict[str, str]]:
+    """Verwaiste Seiten (Ordner ``_verwaist``): Pfad relativ zum Wiki und Titel."""
+    base = Path(base_dir)
+    root = base / ORPHAN_DIR
+    out = []
+    for path in sorted(root.rglob("*.md")) if root.is_dir() else []:
+        if not _is_generated(path):
+            continue
+        title = path.stem
+        try:
+            for line in path.read_text(encoding="utf-8").splitlines()[1:12]:
+                if line.startswith("# "):
+                    title = line[2:].strip()
+                    break
+        except OSError:
+            pass
+        out.append({"path": str(path.relative_to(base)), "title": title})
+    return out
+
+
+def delete_orphans(base_dir: str, rels: list[str]) -> list[str]:
+    """Löscht verwaiste Seiten. Nur erzeugte Dateien direkt unter ``_verwaist``; alles andere wird ignoriert."""
+    base = Path(base_dir).resolve()
+    root = (base / ORPHAN_DIR).resolve()
+    deleted = []
+    for rel in rels:
+        path = (base / rel).resolve()
+        if root not in path.parents or path.suffix != ".md" or not path.is_file() or not _is_generated(path):
+            continue
+        path.unlink()
+        deleted.append(rel)
+        parent = path.parent
+        while parent != root and not any(parent.iterdir()):
+            parent.rmdir()
+            parent = parent.parent
+    return deleted
