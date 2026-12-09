@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from custom_components.ha_auto_wiki import _render_and_redact
+from custom_components.ha_auto_wiki.manager import _render_and_redact
 from custom_components.ha_auto_wiki.history import diff, fingerprint, merge_log
 
 from .mock_data import snapshot
@@ -225,7 +225,7 @@ def test_mass_disappearance_keeps_pages(tmp_path):
 def test_vision_heading_is_demoted_and_output_dir_protected(tmp_path):
     import pytest
 
-    from custom_components.ha_auto_wiki import resolve_output_dir
+    from custom_components.ha_auto_wiki.manager import resolve_output_dir
     from custom_components.ha_auto_wiki.const import GENERATED_MARKER
     from custom_components.ha_auto_wiki.storage import save_note_file
 
@@ -252,7 +252,7 @@ def test_same_named_yaml_automations_get_separate_pages():
 async def test_read_access_for_non_admins_is_opt_in_and_strips_technical_parts(hass, tmp_path):
     from unittest.mock import MagicMock
 
-    from custom_components.ha_auto_wiki import ws_get_data
+    from custom_components.ha_auto_wiki.websocket import ws_get_data
 
     from .test_notes import _rebuilt
 
@@ -376,10 +376,17 @@ async def test_secrets_file_is_not_opened_when_switch_is_off(hass, tmp_path):
 
     manager = await _rebuilt(hass, tmp_path)
     manager.read_secrets = False
-    with patch("custom_components.ha_auto_wiki.load_secret_values") as loader:
+    with patch("custom_components.ha_auto_wiki.manager.load_secret_values") as loader:
         assert await manager._load_secrets() == set()
         loader.assert_not_called()
     manager.read_secrets = True
-    with patch("custom_components.ha_auto_wiki.load_secret_values", return_value={"geheim123"}) as loader:
+    with patch("custom_components.ha_auto_wiki.manager.load_secret_values", return_value={"geheim123"}) as loader:
         assert await manager._load_secrets() == {"geheim123"}
         loader.assert_called_once()
+
+
+def test_orphan_dates_survive_restart():
+    """Ohne gespeichertes Fund-Datum würde das Löschen nach 30 Tagen nach jedem Neustart neu zu zählen beginnen."""
+    from custom_components.ha_auto_wiki.manager import PERSISTED_STATE
+
+    assert {"orphan_seen", "orphan_list"} <= set(PERSISTED_STATE)
