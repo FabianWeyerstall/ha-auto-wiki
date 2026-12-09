@@ -3,6 +3,14 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.10.1
+
+**Deutsch**
+- Neuer Schalter in den Einstellungen: „secrets.yaml zum Schwärzen abgleichen“ (Standard an). Die Beschreibung und die Anleitung erklären, dass Auto Wiki die Datei nur zum Schwärzen liest, weil Home Assistant sie ohnehin selbst einliest. Ausgeschaltet öffnet Auto Wiki die secrets.yaml nicht und schwärzt nur nach Mustern.
+
+**English**
+- New setting "Check secrets.yaml to redact values" (on by default). Its description and the README explain that Auto Wiki reads the file only for redaction, because Home Assistant reads it anyway. When off, Auto Wiki never opens secrets.yaml and redacts by patterns only.
+
 ## 0.10.0
 
 **Deutsch**

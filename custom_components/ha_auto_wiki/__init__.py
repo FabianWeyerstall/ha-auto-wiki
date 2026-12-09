@@ -35,6 +35,7 @@ from .const import (
     BACKUP_KEEP,
     CONF_BACKUP_DIR,
     CONF_READ_ACCESS,
+    CONF_READ_SECRETS,
     VERSION,
     CONF_LANGUAGE,
     CONF_OUTPUT_DIR,
@@ -96,6 +97,7 @@ class WikiManager:
         self.show_panel: bool = opts.get(CONF_PANEL, True)
         self.backup_dir: str = str(opts.get(CONF_BACKUP_DIR) or "").strip()
         self.read_access: bool = bool(opts.get(CONF_READ_ACCESS, False))
+        self.read_secrets: bool = bool(opts.get(CONF_READ_SECRETS, True))
         self.ai = AiSettings.from_options(opts)
         self.ai_cache = AiCache(hass)
         self._ai_task: asyncio.Task | None = None
@@ -132,10 +134,16 @@ class WikiManager:
                 self.last_error = safe
                 _LOGGER.error("Wiki konnte nicht erzeugt werden: %s", safe)
 
+    async def _load_secrets(self) -> set[str]:
+        """Werte aus secrets.yaml nur zum Schwärzen laden, wenn der Schalter an ist."""
+        if not self.read_secrets:
+            return set()
+        return await self.hass.async_add_executor_job(load_secret_values, self.hass.config.config_dir)
+
     async def _rebuild(self) -> None:
         hass = self.hass
         snapshot = await async_collect(hass, self.language)
-        secrets = await hass.async_add_executor_job(load_secret_values, hass.config.config_dir)
+        secrets = await self._load_secrets()
         self._secrets = secrets
         if self.ai.usable:
             await self.ai_cache.async_load()
@@ -365,7 +373,7 @@ class WikiManager:
             last = dt_util.parse_datetime(info["ts"])
             if last and (dt_util.now() - last).days < BACKUP_EVERY_DAYS:
                 return None
-        secrets = await self.hass.async_add_executor_job(load_secret_values, self.hass.config.config_dir)
+        secrets = await self._load_secrets()
         redactor = Redactor(secrets)
         try:
             path = await self.hass.async_add_executor_job(
@@ -385,7 +393,7 @@ class WikiManager:
 
     async def async_export(self, *, to_file: bool) -> Any:
         """Wiki als ZIP: in eine Datei unter /config (Dienst) oder als Bytes (Panel)."""
-        secrets = await self.hass.async_add_executor_job(load_secret_values, self.hass.config.config_dir)
+        secrets = await self._load_secrets()
         redact = Redactor(secrets).redact
         if to_file:
             return await self.hass.async_add_executor_job(write_export, self.hass.config.config_dir, str(self.output_dir), redact)
@@ -419,7 +427,7 @@ class WikiManager:
         ent_reg.async_update_entity(entity_id, labels=set(entry.labels) | {found.label_id})
         return {"entity_id": entity_id, "label": found.name, "label_id": found.label_id}
     async def _custom_op(self, func: Any, *args: Any) -> Any:
-        secrets = await self.hass.async_add_executor_job(load_secret_values, self.hass.config.config_dir)
+        secrets = await self._load_secrets()
         base_redact = Redactor(secrets).redact
         counter = {"n": 0}
 
@@ -527,7 +535,7 @@ class WikiManager:
         placeholder = TEXTS[self.language][key]
         label = Translator(self.language)("note_from_claude", ts=dt_util.now().strftime("%Y-%m-%d")) if source == "claude" else ""
         async with self._lock:
-            secrets = await self.hass.async_add_executor_job(load_secret_values, self.hass.config.config_dir)
+            secrets = await self._load_secrets()
             try:
                 new_text = await self.hass.async_add_executor_job(
                     save_note_file, str(self.output_dir), path, section, text, mode, label, placeholder, secrets
