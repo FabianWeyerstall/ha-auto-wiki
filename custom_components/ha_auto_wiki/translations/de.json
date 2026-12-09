@@ -140,8 +140,8 @@
       }
     },
     "pending_explanations": {
-      "name": "Offene Erklärungen auflisten",
-      "description": "Listet Automationen/Skripte ohne aktuelle KI-Erklärung.",
+      "name": "Offene KI-Arbeit auflisten",
+      "description": "Listet Automationen/Skripte ohne aktuellen Ablauf (Absicht und Gruppen) und die Seite „Das große Ganze“, falls ihr Text fehlt.",
       "fields": {
         "limit": {
           "name": "Limit",
@@ -150,8 +150,8 @@
       }
     },
     "save_explanation": {
-      "name": "KI-Erklärung speichern",
-      "description": "Speichert eine Erklärung für eine Seite. Sie wird als KI-generiert gekennzeichnet, Geheimnisse werden nochmals entfernt.",
+      "name": "Text für „Das große Ganze“ speichern",
+      "description": "Speichert den KI-Text für die Seite overview/big-picture.md. Er wird als KI-generiert gekennzeichnet, Geheimnisse werden nochmals entfernt. Automationen und Skripte bekommen ihren Ablauf über „save_flow“.",
       "fields": {
         "path": {
           "name": "Pfad",

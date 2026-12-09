@@ -15,6 +15,7 @@ vorher entfernt (siehe :class:`storage.Redactor`).
 from __future__ import annotations
 
 import hashlib
+import json
 import logging
 from dataclasses import dataclass
 from typing import Any
@@ -35,28 +36,32 @@ PROVIDERS = (PROVIDER_MCP, PROVIDER_AI_TASK)
 # Bis 0.11 gab es auch direkte Anbieter; deren Einstellungen entfernt die Migration in __init__.py.
 REMOVED_PROVIDERS = ("anthropic", "openai_compatible")
 MODEL_LABEL = {PROVIDER_MCP: "MCP", PROVIDER_AI_TASK: "AI Task"}
-PROMPT_VERSION = 2
+PROMPT_VERSION = 3
 MAX_YAML_CHARS = 6000
 MAX_LOCAL_CHARS = 3500
 RETRY_AFTER_SECONDS = 3600
 DEFAULT_MAX_PER_RUN = 25
 
-SYSTEM_PROMPT = {
+FLOW_PROMPT = {
     "de": (
-        "Du erklärst Home-Assistant-Automationen und -Skripte für Menschen ohne Vorwissen. "
-        "Nutze ausschließlich die gelieferten Daten und erfinde keine Geräte, Räume oder Funktionen. "
-        "Schreibe auf Deutsch in einfachen, kurzen Sätzen, ohne Fachbegriffe oder mit kurzer Erklärung. "
-        "Gib genau zwei kurze Absätze aus: (1) „Idee:“ Was will die Person damit erreichen und wann passiert es? "
-        "(2) „Gut zu wissen:“ Besonderheiten, Stolperfallen oder Abhängigkeiten (z. B. Helfer, Wartezeiten, Modus). "
-        "Maximal 120 Wörter, kein Markdown außer fettem „Idee:“ und „Gut zu wissen:“."
+        "Du erklärst eine Home-Assistant-Automation oder ein Skript für Menschen ohne Vorwissen, etwa Angehörige, "
+        "die in einem Jahr verstehen wollen, was passiert. Nutze ausschließlich die gelieferten Daten und erfinde nichts. "
+        "Einfache, kurze Sätze auf Deutsch, Raum- und Gerätenamen statt Fachbegriffen wie Entität oder ID. "
+        "Antworte nur mit JSON in dieser Form: "
+        '{"intent": "ein bis zwei Sätze: wofür ist das und wann läuft es", '
+        '"groups": [{"title": "kurzer Titel", "text": "ein Satz", "steps": [1, 2]}]}. '
+        "Fasse gleichartige Schritte zu Gruppen zusammen (z. B. „Erdgeschoss: 8 Rollläden öffnen“), statt jeden einzeln zu erklären. "
+        "Jeder nummerierte Schritt gehört zu genau einer Gruppe. Keine Passwörter oder Kennungen."
     ),
     "en": (
-        "You explain Home Assistant automations and scripts to people with no prior knowledge. "
-        "Use only the data provided and never invent devices, rooms or features. "
-        "Write in English with short, simple sentences, avoiding jargon or explaining it briefly. "
-        "Output exactly two short paragraphs: (1) “Idea:” what is the person trying to achieve and when does it happen? "
-        "(2) “Good to know:” quirks, pitfalls or dependencies (e.g. helpers, delays, mode). "
-        "At most 120 words, no Markdown except bold “Idea:” and “Good to know:”."
+        "You explain a Home Assistant automation or script to people with no prior knowledge, e.g. relatives who want to "
+        "understand in a year what happens. Use only the data provided and never invent anything. "
+        "Short, simple sentences in English, room and device names instead of jargon such as entity or ID. "
+        "Answer only with JSON of this form: "
+        '{"intent": "one or two sentences: what it is for and when it runs", '
+        '"groups": [{"title": "short title", "text": "one sentence", "steps": [1, 2]}]}. '
+        "Group similar steps (e.g. 'Ground floor: 8 shutters open') instead of explaining each one. "
+        "Every numbered step belongs to exactly one group. No passwords or identifiers."
     ),
 }
 
@@ -126,7 +131,7 @@ OVERVIEW_PROMPT = {
 
 
 def system_prompt(kind: str, language: str) -> str:
-    table = OVERVIEW_PROMPT if kind == "overview" else SYSTEM_PROMPT
+    table = OVERVIEW_PROMPT if kind == "overview" else FLOW_PROMPT
     return table.get(language, table["en"])
 
 
@@ -145,6 +150,40 @@ def build_prompt(item: AiInput, language: str, redactor: Redactor) -> str:
     else:
         parts.append(f"{'Konfiguration (YAML)' if language == 'de' else 'Configuration (YAML)'}:\n{item.yaml[:MAX_YAML_CHARS]}")
     return redactor.redact("\n\n".join(parts))
+
+
+def build_flow_prompt(item: AiInput, steps: list[tuple[int, str]], language: str, redactor: Redactor) -> str:
+    """Wie build_prompt, dazu die nummerierten Schritte, auf die sich die Gruppen beziehen."""
+    head = "Nummerierte Schritte" if language == "de" else "Numbered steps"
+    lines = "\n".join(f"{n}. {text}" for n, text in steps)
+    return redactor.redact(build_prompt(item, language, redactor) + f"\n\n{head}:\n{lines}")
+
+
+def parse_flow(text: str, step_count: int) -> tuple[str, list[tuple[str, str, list[int]]]]:
+    """Antwort der KI (JSON, gern in einem Codeblock) in Absicht und Gruppen zerlegen."""
+    raw = text.strip()
+    if "{" in raw:
+        raw = raw[raw.index("{"): raw.rindex("}") + 1]
+    try:
+        data = json.loads(raw)
+        intent = str(data.get("intent") or "").strip()
+        groups = [
+            (str(g["title"]), str(g["text"]), [int(n) for n in g["steps"] if 1 <= int(n) <= step_count])
+            for g in data.get("groups") or []
+        ]
+    except (ValueError, TypeError, KeyError, AttributeError) as err:
+        raise AiError("unexpected response") from err
+    seen: set[int] = set()
+    unique = []
+    for title, body, numbers in groups:
+        nums = [n for n in dict.fromkeys(numbers) if n not in seen]  # jeder Schritt höchstens in einer Gruppe
+        seen |= set(nums)
+        if nums:
+            unique.append((title, body, nums))
+    groups = unique
+    if not intent:
+        raise AiError("empty response")
+    return intent, groups
 
 
 def content_hash(item: AiInput, language: str, settings: AiSettings) -> str:
