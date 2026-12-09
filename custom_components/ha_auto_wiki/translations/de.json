@@ -362,7 +362,7 @@
         },
         "groups": {
           "name": "Gruppen",
-          "description": "Liste aus {title, text, steps: [Nummern]}."
+          "description": "Liste mit title, text und steps (Nummern)."
         },
         "model": {
           "name": "Modell",
