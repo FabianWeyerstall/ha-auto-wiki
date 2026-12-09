@@ -71,3 +71,34 @@ async def test_steps_services_render_keep_and_mark_stale(hass: HomeAssistant, tm
     await _settle(hass)
     text = page.read_text(encoding="utf-8")
     assert "Macht das Flurlicht an." in text and "bitte prüfen" in text
+
+
+async def test_orphan_list_manual_and_automatic_delete(hass: HomeAssistant, tmp_path: Path):
+    from datetime import timedelta
+
+    from homeassistant.util import dt as dt_util
+
+    await _setup(hass, tmp_path, ai_enabled=False, orphan_cleanup=True)
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    orphan = tmp_path / "wiki" / "_verwaist" / "automations"
+    orphan.mkdir(parents=True)
+    from custom_components.ha_auto_wiki.const import GENERATED_MARKER
+
+    (orphan / "alt.md").write_text(f"{GENERATED_MARKER}\n# Alte Automation\n\nNotiz\n", encoding="utf-8")
+    (orphan / "alt2.md").write_text(f"{GENERATED_MARKER}\n# Noch eine\n", encoding="utf-8")
+    res = await hass.services.async_call(DOMAIN, "orphans", {}, blocking=True, return_response=True)
+    assert res["total"] == 2 and res["orphans"][0]["title"] == "Alte Automation"
+    await _settle(hass)
+    page = (tmp_path / "wiki" / "technical" / "orphans.md").read_text(encoding="utf-8")
+    assert "Alte Automation" in page and "wird gelöscht am" in page
+    # selbst löschen; Pfade außerhalb von _verwaist werden ignoriert
+    res = await hass.services.async_call(DOMAIN, "delete_orphans", {"paths": ["_verwaist/automations/alt2.md", "automations/flur.md"]}, blocking=True, return_response=True)
+    assert res["deleted"] == ["_verwaist/automations/alt2.md"]
+    assert (tmp_path / "wiki" / "automations" / "flur.md").exists() and (orphan / "alt.md").exists()
+    # nach 30 Tagen automatisch
+    manager = next(iter(hass.data[DOMAIN].values()))
+    manager.hist["orphan_seen"]["_verwaist/automations/alt.md"] = (dt_util.now().date() - timedelta(days=31)).isoformat()
+    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+    await _settle(hass)
+    assert not (orphan / "alt.md").exists()

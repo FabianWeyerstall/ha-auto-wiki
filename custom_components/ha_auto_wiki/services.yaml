@@ -74,6 +74,14 @@ save_step_explanations:
     model:
       selector:
         text:
+orphans:
+  fields: {}
+delete_orphans:
+  fields:
+    paths:
+      example: '["_verwaist/automations/alt.md"]'
+      selector:
+        object:
 save_note:
   fields:
     path:

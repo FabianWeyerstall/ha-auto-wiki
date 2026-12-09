@@ -219,6 +219,20 @@ class MarkdownRenderer:
             body.append(t("history_empty", ts=since))
         self.add(p, t("history_title"), "index", body)
 
+    def render_orphans(self, orphans: list[dict[str, str]], keep_days: int | None) -> None:
+        """Liste der verwaisten Seiten (Technik); „keep_days“ gesetzt = automatisches Löschen ist an."""
+        t = self.t
+        body = [t("orph_text"), ""]
+        body += [t("orph_auto", days=keep_days) if keep_days else t("orph_manual", days=30), ""]
+        for o in orphans:
+            line = f"- **{md_escape(o['title'])}** (`{o['path']}`) · {t('orph_since', date=o['since'])}"
+            if keep_days:
+                line += f" · {t('orph_delete_on', date=o['delete_on'])}"
+            body.append(line)
+        if not orphans:
+            body.append(t("orph_empty"))
+        self.add("technical/orphans.md", t("orph_title"), "index", body)
+
     @staticmethod
     def bullet_lines(lines: list[tuple[int, str]]) -> list[str]:
         return [f"{'  ' * depth}- {text}" for depth, text in lines]

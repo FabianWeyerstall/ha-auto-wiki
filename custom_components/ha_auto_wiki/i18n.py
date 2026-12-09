@@ -663,14 +663,14 @@ _EN_NEW = {
     "mode_queued": "Queues up (mode “queued”): several triggers are handled one after another{max}.",
     "mode_parallel": "Can run several times at once (mode “parallel”): every trigger starts its own run{max}.",
 }
-_DE_NEW.update({
+_DE_NEW.update({"orph_title": "Verwaiste Seiten", "orph_text": "Seiten mit eigenen Notizen, deren Automation, Skript oder Dashboard es nicht mehr gibt. Sie liegen im Ordner „_verwaist“. Löschen: Dienst „ha_auto_wiki.delete_orphans“ (ohne Angabe werden alle gelöscht).", "orph_auto": "Automatisch gelöscht werden sie {days} Tage nach dem Verwaisen.", "orph_manual": "Automatisches Löschen ist aus (Einstellung „Verwaiste Seiten nach {days} Tagen löschen“).", "orph_empty": "Keine verwaisten Seiten.", "orph_delete_on": "wird gelöscht am {date}", "orph_since": "verwaist seit {date}", 
     "t_template_human": "wenn {text}",
     "a_wait_human": "warte, bis {text}{timeout}",
     "tpl_not_state": "{entity} nicht „{state}“ ist",
     "tpl_cmp": "{entity} {op} {value} liegt",
     "op_gt": "über", "op_lt": "unter", "op_ge": "mindestens bei", "op_le": "höchstens bei", "op_eq": "genau bei", "op_ne": "nicht bei",
 })
-_EN_NEW.update({
+_EN_NEW.update({"orph_title": "Orphaned pages", "orph_text": "Pages with your own notes whose automation, script or dashboard no longer exists. They are kept in the folder “_verwaist”. To delete: service “ha_auto_wiki.delete_orphans” (without arguments it deletes all).", "orph_auto": "They are deleted automatically {days} days after becoming orphaned.", "orph_manual": "Automatic deletion is off (option “Delete orphaned pages after {days} days”).", "orph_empty": "No orphaned pages.", "orph_delete_on": "will be deleted on {date}", "orph_since": "orphaned since {date}", 
     "t_template_human": "when {text}",
     "a_wait_human": "wait until {text}{timeout}",
     "tpl_not_state": "{entity} is not “{state}”",
