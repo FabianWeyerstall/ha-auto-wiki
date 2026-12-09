@@ -325,29 +325,11 @@
     },
     "get_steps": {
       "name": "Schritte abrufen",
-      "description": "Listet die nummerierten Schritte einer Automation oder eines Skripts mit dem Stand der gespeicherten Erklärung (none, ok, stale).",
+      "description": "Listet die nummerierten Schritte einer Automation oder eines Skripts mit dem gespeicherten verständlichen Ablauf (Absicht, Gruppen, noch nicht erklärte Schritte).",
       "fields": {
         "path": {
           "name": "Pfad",
           "description": "Seitenpfad."
-        }
-      }
-    },
-    "save_step_explanations": {
-      "name": "Schritte erklären",
-      "description": "Speichert verständliche Erklärungen für einzelne Schritte. Sie bleiben am Schritt, wenn andere Schritte geändert werden; ein geänderter Schritt wird als „bitte prüfen“ markiert.",
-      "fields": {
-        "path": {
-          "name": "Pfad",
-          "description": "Seitenpfad."
-        },
-        "steps": {
-          "name": "Schritte",
-          "description": "Liste aus {step: Nummer, text: Erklärung}."
-        },
-        "model": {
-          "name": "Modell",
-          "description": "Name im Hinweis (optional)."
         }
       }
     },
@@ -363,6 +345,28 @@
         "paths": {
           "name": "Pfade",
           "description": "Pfade aus dem Dienst „orphans“ (optional)."
+        }
+      }
+    },
+    "save_flow": {
+      "name": "Ablauf verständlich erklären",
+      "description": "Speichert Absicht und Gruppen gleichartiger Schritte in Alltagssprache. Die Gruppen hängen an ihren Schritten und bleiben erhalten, wenn andere Schritte geändert werden; ein geänderter Schritt markiert nur seine Gruppe als „bitte prüfen“.",
+      "fields": {
+        "path": {
+          "name": "Pfad",
+          "description": "Seitenpfad."
+        },
+        "intent": {
+          "name": "Absicht",
+          "description": "Ein bis zwei Sätze: wozu und wann."
+        },
+        "groups": {
+          "name": "Gruppen",
+          "description": "Liste aus {title, text, steps: [Nummern]}."
+        },
+        "model": {
+          "name": "Modell",
+          "description": "Name im Hinweis (optional)."
         }
       }
     }

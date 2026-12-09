@@ -3,6 +3,16 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.11.1
+
+**Deutsch**
+- Die Zeile-für-Zeile-Anzeige „Schritt für Schritt“ ist ersetzt: Claude oder Gemini schreibt jetzt eine kurze Absicht („Worum geht es?“) und fasst gleichartige Schritte zu Gruppen zusammen („Erdgeschoss: 8 Rollläden öffnen“), in Alltagssprache. Die Kennzeichnung steht einmal am Ende, nicht pro Zeile. Neuer Dienst/neues Werkzeug `save_flow` (ersetzt `save_step_explanations`), `get_steps` zeigt Schritte, Gruppen und noch nicht erklärte Schritte.
+- Gruppen hängen an ihren Schritten und bleiben bei Änderungen erhalten; ein geänderter Schritt markiert nur seine Gruppe als „bitte prüfen“.
+
+**English**
+- The line-by-line "Step by step" view is replaced: Claude or Gemini now writes a short intent ("What is it about?") and groups similar steps ("Ground floor: open 8 shutters") in plain language. The label appears once at the end, not per line. New service/tool `save_flow` (replaces `save_step_explanations`); `get_steps` shows steps, groups and steps not explained yet.
+- Groups stay attached to their steps and survive changes; a changed step marks only its own group "please check".
+
 ## 0.11.0
 
 **Deutsch**
