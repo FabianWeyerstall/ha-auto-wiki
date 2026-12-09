@@ -1,3 +1,5 @@
+<p align="right"><b>Deutsch</b> · <a href="README.en.md">English</a></p>
+
 <p align="center"><img src="custom_components/ha_auto_wiki/brand/logo@2x.png" alt="Auto Wiki" width="128"></p>
 
 # Auto Wiki für Home Assistant (`ha_auto_wiki`)
@@ -7,7 +9,7 @@
 [![Validate](https://github.com/FabianWeyerstall/ha-auto-wiki/actions/workflows/validate.yml/badge.svg)](https://github.com/FabianWeyerstall/ha-auto-wiki/actions/workflows/validate.yml)
 [![Lizenz: MIT](https://img.shields.io/github/license/FabianWeyerstall/ha-auto-wiki)](LICENSE)
 
-**Direkt in Home Assistant installieren / Install directly in Home Assistant:**
+**Direkt in Home Assistant installieren:**
 
 [![In HACS öffnen](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=FabianWeyerstall&repository=ha-auto-wiki&category=integration)
 [![Integration hinzufügen](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=ha_auto_wiki)
@@ -18,10 +20,7 @@ _Erst der linke Knopf (öffnet das Repository in HACS, dort „Herunterladen“,
 
 Auto Wiki erzeugt aus deiner Home-Assistant-Installation ein **verständliches, selbstaktualisierendes Wiki**, damit jemand anderes (oder du in einem Jahr) versteht, was die Installation macht und wie man sie weiterführt. Alles läuft **100 % lokal**, standardmäßig ohne KI/LLM zur Laufzeit (optional zuschaltbar, siehe unten): Die Texte entstehen deterministisch aus den Registries und den geladenen Konfigurationen.
 
-_English: Auto Wiki turns your Home Assistant setup into a self-updating Markdown wiki with plain-language explanations of automations, scripts and dashboards. German and English output._
-
 > **Gut zu wissen:** Das Wiki wird bei jedem Neustart von Home Assistant und nach jeder Änderung an Automationen, Skripten, Dashboards oder Geräten automatisch neu erstellt. Deine Notizen, „Idee und Vision“, die Notfallseite und eigene Seiten bleiben dabei erhalten.
-> _The wiki is rebuilt automatically on every restart and after every change; your notes, vision, emergency page and custom pages are kept._
 
 ## Warum es Auto Wiki gibt
 
@@ -146,7 +145,7 @@ Tipp: Gib allen Teilen eines großen Eigenbaus (Dashboard-Entitäten, Automation
 
 Im Panel gibt es auf jeder Seite den Knopf **„Notizen bearbeiten“** (auf „Das große Ganze“ zusätzlich **„Idee und Vision bearbeiten“**): Textfeld, Markdown, Speichern oder Abbrechen. Der Text landet in der Markdown-Datei, wird vorher von Geheimnissen (secrets.yaml, Passwörter, Tokens) bereinigt und kann nur für Seiten gespeichert werden, die das Wiki selbst erzeugt hat. Dein Assistent kann mit dem Dienst `ha_auto_wiki.save_note` (bzw. dem Werkzeug `wiki_save_note`) Notizen **anhängen**; sie sind als „✍️ Notiz von Claude (Datum)“ gekennzeichnet, überschreiben nie deine Notizen und sind keine KI-Erklärung.
 
-Jede Seite endet mit `## Notizen`. Alles, was du dort hineinschreibst, bleibt beim Neu-Generieren erhalten (auch wenn du die Sprache wechselst). Verschwindet eine Automation, wird ihre Seite gelöscht, außer sie enthält Notizen: dann wandert sie nach `wiki/_verwaist/`. Dateien, die nicht von Auto Wiki stammen, werden nie angefasst.
+Jede Seite endet mit `## Notizen`. Alles, was du dort hineinschreibst, bleibt beim Neu-Generieren erhalten (auch wenn du die Sprache wechselst). Verschwindet eine Automation, wird ihre Seite gelöscht, außer sie enthält Notizen: dann wandert sie nach `wiki/_verwaist/` (siehe „Verwaiste Seiten aufräumen“). Dateien, die nicht von Auto Wiki stammen, werden nie angefasst.
 
 ### Datenschutz
 
@@ -157,14 +156,46 @@ Jede Seite endet mit `## Notizen`. Alles, was du dort hineinschreibst, bleibt be
 
 **Restrisiko (ehrlich):** Ein Schwärzer erkennt Muster, keine Absichten. Nicht zuverlässig erkannt werden: Geheimnisse in frei formuliertem Text oder in Notizen ohne Schlüsselwort davor („mein WLAN ist Sommer2024“), kurze oder nur mit Wörtern gebildete Passwörter ohne Schlüsselname (z. B. in einem Template-Text), Werte, die der Schlüsselname nicht verrät (`foo: hunter2`), Geheimnisse, die zerlegt oder verändert wurden (Teile in verschiedenen Feldern, Base64 mit Zeilenumbrüchen), und Zugangsdaten, die nirgends in `secrets.yaml` stehen und kein erkennbares Muster haben. Auto Wiki liest `secrets.yaml` im Konfigurationsordner und in Unterordnern (bis 4 Ebenen). Kurze, einfache Werte aus `secrets.yaml` (unter 8 Zeichen, nur Buchstaben oder nur Ziffern, z. B. `home` oder `1883`) werden nicht überall im Text ersetzt, sonst würden Wörter und Zahlen zerstört; sie werden nur hinter Schlüsselwörtern wie `password` oder in URL-Zugangsdaten geschwärzt. Als Faustregel: Alles, was in `secrets.yaml` steht oder `password`/`token`/`api_key` heißt, ist sicher geschwärzt; alles andere nicht garantiert. Schau vor dem Teilen des Wiki-Ordners (Git, Cloud, KI) kurz drüber und schreibe keine Passwörter in Notizen.
 
+## Einstellungen
+
+Alle Optionen stehen unter Einstellungen → Geräte & Dienste → Auto Wiki → Konfigurieren.
+
+| Option | Bedeutung | Standard |
+|---|---|---|
+| Wiki-Sprache | Deutsch oder Englisch für alle erzeugten Seiten | Sprache von Home Assistant |
+| Ausgabeordner | Ordner unterhalb von `/config` | `wiki` |
+| Wiki in der Seitenleiste zeigen | Panel „Wiki“ für Administratoren | an |
+| KI-Erklärungen ergänzen | siehe „Optional: KI-Erklärung“ | aus |
+| Alle Benutzer dürfen das Wiki lesen | siehe „Lesezugang für alle Benutzer“ | aus |
+| secrets.yaml zum Schwärzen abgleichen | siehe „Datenschutz“ | an |
+| Ordner für eine Kopie | siehe „Kopie außerhalb von Home Assistant“ | leer (keine Kopie) |
+| Verwaiste Seiten nach 30 Tagen löschen | siehe „Verwaiste Seiten aufräumen“ | aus |
+
+## Ablauf in Alltagssprache: Absicht und Gruppen
+
+Auf jeder Automations- und Skriptseite steht der automatisch erzeugte Text als verlässliche Basis. Ein Assistent (Claude, Gemini …) kann darüber eine kurze Zusammenfassung legen: eine **Absicht** („Worum geht es?“, ein bis zwei Sätze) und **Gruppen** gleichartiger Schritte („Erdgeschoss: 8 Rollläden öffnen“). Statt jede Zeile einzeln zu erklären, fasst er zusammen.
+
+- Ablauf für den Assistenten: `ha_auto_wiki.get_steps` (`path`) zeigt die nummerierten Schritte, die gespeicherte Zusammenfassung und die Schritte, die noch keine Gruppe haben. Danach speichert `ha_auto_wiki.save_flow` (`path`, `intent`, `groups`, optional `model`) die Zusammenfassung. Jede Gruppe hat `title`, `text` und die Schrittnummern `steps`.
+- Die Gruppen hängen an ihren Schritten (Name, sonst Inhalt), nicht an der Position. Ändert sich ein Schritt, wird nur seine Gruppe als „bitte prüfen“ markiert, der Rest bleibt.
+- Die Kennzeichnung „KI-generiert“ steht einmal am Ende, nicht pro Zeile. Schritte ohne Gruppe tragen den Hinweis „kann von KI erweitert werden“.
+- `save_flow` ersetzt den früheren Dienst `save_step_explanations`.
+
+## Verwaiste Seiten aufräumen
+
+Verschwindet eine Automation, ein Skript oder ein Dashboard, aber die Seite enthält Notizen, wird sie nicht gelöscht, sondern nach `wiki/_verwaist/` verschoben. Die Seite „Technik › Verwaiste Seiten“ listet sie mit Datum und Löschdatum.
+
+- **Selbst löschen:** `ha_auto_wiki.orphans` listet die verwaisten Seiten, `ha_auto_wiki.delete_orphans` löscht sie endgültig (ohne Angabe alle, sonst nur die Pfade aus `paths`).
+- **Automatisch:** Die Option **„Verwaiste Seiten nach 30 Tagen löschen“** (Standard aus) löscht sie 30 Tage nach dem Verwaisen. Wer seine Notizen noch braucht, schaltet sie aus oder kopiert sie vorher heraus.
+- Kehrt die Automation zurück, kommen ihre Notizen automatisch zurück.
+
 ## Optional: KI-Erklärung (Standard: aus)
 
 Der lokale, regelbasierte Text ist immer die Basis. Zusätzlich kann eine KI pro Automation/Skript einen kurzen Abschnitt **„KI-Erklärung“** ergänzen („Idee“ und „Gut zu wissen“). Aktivieren: Integration → Konfigurieren → „KI-Erklärungen ergänzen“.
 
 - **Anbieter (vier Wege, ohne eigenen Schlüssel geht es über MCP oder die HA-KI):**
   - **MCP (Standard bei Aktivierung):** Auto Wiki sendet selbst nichts, dein KI-Assistent holt sich die Seiten und speichert seine Texte (gekennzeichnet, nochmals von Geheimnissen bereinigt, 10 bis 4000 Zeichen). Es gibt zwei Wege, je nachdem, wie dein Assistent angebunden ist:
-    - **A: HAs „Model Context Protocol Server“** (Integration `mcp_server`): dort zusätzlich die LLM-API **„Auto Wiki“** auswählen. Werkzeuge: `wiki_pending_explanations`, `wiki_get_page`, `wiki_search`, `wiki_save_explanation`.
-    - **B: ha-mcp-Add-on oder jeder andere MCP-Server, der HA-Dienste aufrufen kann:** nichts weiter einzurichten. Auto Wiki bietet dieselben Funktionen als Dienste an: `ha_auto_wiki.changes` (was ist neu oder offen), `ha_auto_wiki.pending_explanations`, `ha_auto_wiki.get_page` (`path`), `ha_auto_wiki.search` (`query`, optional `kind`), alle mit Antwort, und `ha_auto_wiki.save_explanation` (`path`, `text`, optional `model`; ohne Angabe steht „KI-generiert (über MCP, Datum)“). `pending_explanations` und `save_explanation` melden einen Fehler mit Hinweis, wenn die KI-Erklärung ausgeschaltet ist.
+    - **A: HAs „Model Context Protocol Server“** (Integration `mcp_server`): dort zusätzlich die LLM-API **„Auto Wiki“** auswählen. Werkzeuge: `wiki_changes`, `wiki_pending_explanations`, `wiki_get_page`, `wiki_search`, `wiki_save_explanation`, `wiki_get_steps`, `wiki_save_flow` (alle weiteren siehe „Mit Claude arbeiten“).
+    - **B: ha-mcp-Add-on oder jeder andere MCP-Server, der HA-Dienste aufrufen kann:** nichts weiter einzurichten. Auto Wiki bietet dieselben Funktionen als Dienste an: `ha_auto_wiki.changes` (was ist neu oder offen), `ha_auto_wiki.pending_explanations`, `ha_auto_wiki.get_page` (`path`), `ha_auto_wiki.search` (`query`, optional `kind`), `ha_auto_wiki.get_steps` (`path`), alle mit Antwort, und `ha_auto_wiki.save_explanation` (`path`, `text`, optional `model`; ohne Angabe steht „KI-generiert (über MCP, Datum)“), außerdem `ha_auto_wiki.save_flow` (Absicht und Gruppen, siehe oben). `pending_explanations` und `save_explanation` melden einen Fehler mit Hinweis, wenn die KI-Erklärung ausgeschaltet ist.
     - **Beispiel-Prompt:** „Rufe den Home-Assistant-Dienst `ha_auto_wiki.pending_explanations` auf. Lies jede offene Seite mit `ha_auto_wiki.get_page`, schreibe auf Deutsch für Einsteiger zwei kurze Absätze („Idee:“ und „Gut zu wissen:“, höchstens 120 Wörter, keine Passwörter oder Webhook-IDs) und speichere sie mit `ha_auto_wiki.save_explanation`.“ (Bei Weg A: dieselben Schritte mit den Werkzeugen `wiki_*`.)
   - **Home-Assistant-KI (AI Task):** nutzt die in HA eingerichtete KI (optional eine bestimmte AI-Task-Entität).
   - **Anthropic** (Claude, eigener API-Schlüssel, Standardmodell `claude-haiku-5-5`) oder ein lokales, OpenAI-kompatibles Modell wie Ollama (`http://localhost:11434/v1`, kein Schlüssel nötig, die Daten verlassen dein Netzwerk nicht).
@@ -193,7 +224,7 @@ Claude kann das Wiki lesen, durchsuchen, ergänzen und eigene Seiten anlegen. Da
 ### 1. Claude verbinden
 
 - **ha-mcp-Add-on (oder ein anderer MCP-Server, der HA-Dienste aufrufen kann):** nichts einzurichten. Auto Wiki stellt seine Funktionen als Dienste `ha_auto_wiki.*` bereit, Claude ruft sie über das Werkzeug „Dienst aufrufen“ auf.
-- **Home Assistants eigener MCP-Server** (Integration `mcp_server`): dort zusätzlich die LLM-API **„Auto Wiki“** auswählen (Werkzeuge `wiki_search`, `wiki_get_page`, `wiki_pending_explanations`, `wiki_save_explanation`, `wiki_save_note`, `wiki_create_page`, `wiki_update_page`, `wiki_delete_page`).
+- **Home Assistants eigener MCP-Server** (Integration `mcp_server`): dort zusätzlich die LLM-API **„Auto Wiki“** auswählen (Werkzeuge `wiki_search`, `wiki_get_page`, `wiki_changes`, `wiki_pending_explanations`, `wiki_save_explanation`, `wiki_get_steps`, `wiki_save_flow`, `wiki_save_note`, `wiki_create_page`, `wiki_update_page`, `wiki_project_log`, `wiki_delete_page`).
 - Alles, was Claude schreibt, wird vor dem Speichern geschwärzt. Claude kann nur Seiten ändern, die er selbst angelegt hat. Von dir von Hand geschriebene Seiten und deine Notizen sind für Claudes Änderungen und Löschen gesperrt (an Notizen kann er nur anhängen, markiert als „Notiz von Claude“).
 
 ### 2. Alle Dienste und Werkzeuge
@@ -205,6 +236,10 @@ Claude kann das Wiki lesen, durchsuchen, ergänzen und eigene Seiten anlegen. Da
 | `ha_auto_wiki.changes` | **Einstiegspunkt für Claude:** Was braucht Arbeit (`pending`, höchstens `limit`, bis 50) und was hat sich zuletzt im Wiki geändert (`recent_changes`: neu, geändert, entfernt, auch Dashboards, Projekte, Räume). Optional `since`. Gespeicherte Erklärungen und Notizen bleiben bestehen, nur `pending` ist offen | `limit: 50` |
 | `ha_auto_wiki.pending_explanations` | Seiten, die noch eine KI-Erklärung brauchen (nur mit aktivierter KI, Anbieter „MCP“) | `limit: 10` |
 | `ha_auto_wiki.save_explanation` | KI-Erklärung zu einer Seite speichern | `path: "automations/flurlicht.md"`, `text: "…"`, `model: "Claude"` |
+| `ha_auto_wiki.get_steps` | Nummerierte Schritte einer Automation/eines Skripts mit gespeicherter Zusammenfassung (Absicht, Gruppen, Schritte ohne Gruppe) | `path: "automations/flurlicht.md"` |
+| `ha_auto_wiki.save_flow` | Absicht und Gruppen gleichartiger Schritte in Alltagssprache speichern (ersetzt die ganze Zusammenfassung der Seite) | `path: "…"`, `intent: "Schaltet abends das Flurlicht."`, `groups: [{title: "Erdgeschoss", text: "8 Rollläden öffnen", steps: [1, 2]}]` |
+| `ha_auto_wiki.orphans` | Verwaiste Seiten (Ordner `_verwaist`) mit Datum und Löschdatum auflisten | – |
+| `ha_auto_wiki.delete_orphans` | Verwaiste Seiten endgültig löschen (ohne `paths` alle) | `paths: ["_verwaist/flurlicht.md"]` |
 | `ha_auto_wiki.save_note` | Notiz an eine Seite anhängen, oder `section: vision` für „Idee und Vision“ | `path: "overview/big-picture.md"`, `text: "…"` |
 | `ha_auto_wiki.create_page` | Eigene Seite anlegen (`custom/`, markiert „von Claude angelegt“) | `title: "Wechselrichter neu starten"`, `text: "…"`, `category: "Technik"`, `labels: ["Energie"]` |
 | `ha_auto_wiki.project_log` | Verlaufseintrag zu einem Projekt (Seite „Projekte“, wird bei Bedarf angelegt, neue Einträge oben, alte unverändert) | `project: "Garagensteuerung"`, `text: "Kontaktsensor statt Laufzeit"`, optional `version`, `why`, `author`, `summary`, `status`, `parts` |
@@ -212,12 +247,15 @@ Claude kann das Wiki lesen, durchsuchen, ergänzen und eigene Seiten anlegen. Da
 | `ha_auto_wiki.delete_page` | Von Claude angelegte Seite löschen | `path: "custom/wechselrichter-neu-starten.md"` |
 | `ha_auto_wiki.set_label` | Label an eine Automation/ein Skript in Home Assistant setzen | `entity_id: "automation.flurlicht"`, `label: "Licht"`, `create: true` |
 | `ha_auto_wiki.rebuild_now` | Wiki sofort neu erzeugen | – |
+| `ha_auto_wiki.export` | ZIP des Wikis nach `/config/ha_auto_wiki_exports/` schreiben | – |
+| `ha_auto_wiki.backup_now` | Kopie in den eingestellten Kopie-Ordner sofort erzeugen | – |
 
 Verweise in eigenen Seiten schreibst du als `[[Titel]]`, `[[Titel|Beschriftung]]` oder `[[automation.entity_id]]`. Mit `labels` taucht eine eigene Seite im passenden Thema der Themen-Landkarte und im Diagramm auf.
 
 ### 3. Fertige Aufträge zum Kopieren
 
 - **Der Kurzbefehl zum Loslegen:** „Update das Wiki, höchstens 50 Seiten auf einmal: Rufe `ha_auto_wiki.changes` mit `limit: 50` auf. Lies jede Seite aus `pending` mit `get_page`, schreibe eine kurze, verständliche Erklärung (Idee und Gut zu wissen, keine Passwörter) und speichere sie mit `save_explanation`. Wenn `pending_total` größer als 50 war, ruf `changes` danach erneut auf und mach weiter. Sag mir am Ende, was du aktualisiert hast und was sich sonst im Wiki geändert hat (`recent_changes`).“ Schick das nach größeren Änderungen an Automationen, dann bleibt alles aktuell.
+- „Fasse die Automation [Name] für Laien zusammen: lies mit `ha_auto_wiki.get_steps` die Schritte, schreibe eine kurze Absicht und fasse gleichartige Schritte zu Gruppen zusammen, ohne Fachwörter. Speichere es mit `save_flow`.“
 - „Erkläre alle offenen Seiten: hole mit `ha_auto_wiki.pending_explanations` die Liste, lies jede Seite mit `get_page` und speichere eine kurze, verständliche Erklärung mit `save_explanation`.“
 - „Trag in Auto Wiki beim Projekt ‚Bewässerung‘ einen Verlaufseintrag ein: Version 4, heute haben wir die Regenpause eingebaut, weil sonst bei Regen bewässert wurde. Nutze `project_log`.“ Am Ende einer langen Sitzung: „Fasse zusammen, was wir heute gemacht haben, und trag es als Projektverlauf ein.“
 - „Lege eine Wiki-Seite über [Thema] an: suche zuerst mit `ha_auto_wiki.search` nach passenden Seiten, lies sie und lege dann mit `create_page` eine Seite an, die auf sie verweist ([[…]]).“
@@ -252,36 +290,10 @@ wiki/
 ├── areas/, integrations/  Räume und Integrationen
 ├── technical/           „Nicht zugeordnet“: IDs, die Home Assistant nicht kennt
 ├── custom/              deine eigenen Seiten (werden nie überschrieben oder gelöscht)
-└── _verwaist/           Seiten, deren Automation verschwand, aber Notizen hatten
+└── _verwaist/           Seiten, deren Automation verschwand, aber Notizen hatten (siehe „Verwaiste Seiten aufräumen“)
 ```
 
 Erzeugte Seiten tragen in der ersten Zeile eine Markierung. Nur so markierte Dateien fasst Auto Wiki an. Eigene Seiten in `custom/` haben eine eigene Markierung und werden nur von dir, im Panel oder durch Claude geändert.
-
-## Working with Claude
-
-Claude can read, search and extend the wiki and create custom pages. All it needs is access to Home Assistant.
-
-**Connect:** with the ha-mcp add-on (or any MCP server that can call HA services) nothing needs setting up; Auto Wiki offers its functions as services `ha_auto_wiki.*`. With Home Assistant's own MCP server (`mcp_server`) additionally select the LLM API "Auto Wiki".
-
-**Services:** `search` (`query`, optional `kind`), `get_page` (`path`), `changes` (`limit` up to 50, optional `since`: what is open and what changed lately), `pending_explanations`, `save_explanation` (`path`, `text`, `model`), `save_note` (`path`, `text`, optional `section: vision`), `create_page` (`title`, `text`, `category`, `labels`), `project_log` (`project`, `text`, optional `version`, `why`, `author`, `summary`, `status`, `parts`: history entry on a project page, created on demand), `update_page` and `delete_page` (only pages Claude created), `set_label` (`entity_id`, `label`, `create`), `rebuild_now`. Everything Claude writes is redacted before saving; pages you wrote by hand and your notes are protected from changes and deletion.
-
-**Prompts to copy:** "Update the wiki, at most 50 pages at once: call `changes` with `limit: 50`, read each page in `pending` with `get_page`, write a short plain explanation and save it with `save_explanation`; if `pending_total` was above 50, call `changes` again and continue. Tell me at the end what you updated and what else changed (`recent_changes`)." · "Explain all open pages: get the list with `pending_explanations`, read each page with `get_page`, save a short plain explanation with `save_explanation`." · "Create a wiki page about [topic]: search first, read the related pages, then `create_page` with `[[links]]` to them." · "Search the wiki for [term] and summarise what the system does with it." · "Document the new automation [name] with `save_note`."
-
-**Instruction text (project instructions or CLAUDE.md):**
-
-```text
-The Home Assistant wiki lives in /config/wiki (Markdown) and is maintained by the "Auto Wiki" integration.
-Use the services ha_auto_wiki.* via ha-mcp instead of editing files directly.
-- Read "The big picture" (overview/big-picture.md) and the topic map (overview/topics.md) first.
-- Search with ha_auto_wiki.search, read with ha_auto_wiki.get_page.
-- Never write into generated pages except via save_note (append a note) or save_explanation.
-- Put knowledge that is not captured automatically (quirks, access routes, how-tos) into custom pages with
-  ha_auto_wiki.create_page. Write for beginners, without technical IDs in prose.
-- Never put passwords, tokens, API keys or webhook IDs into the wiki.
-- Change labels only after explicit approval (ha_auto_wiki.set_label).
-```
-
-**Folder structure:** `overview/` (big picture, topic map, daily routine), `automations/`, `scripts/`, `dashboards/`, `projects/` (one per label), `areas/`, `integrations/`, `technical/` (IDs Home Assistant does not know), `custom/` (your own pages, never overwritten or deleted), `_verwaist/` (orphaned pages that had notes).
 
 ## Versionen
 
@@ -308,18 +320,7 @@ Neue Layouts werden zuerst als Vorabversion (Tag `v<Version>-design.<Nr>`) berei
 
 - Das Wiki wird kurz nach dem Start erzeugt und danach **automatisch**, sobald Automationen, Skripte, Dashboards, Entitäten, Geräte, Bereiche oder Labels geändert werden. Mehrere Änderungen innerhalb von 10 Sekunden werden gebündelt.
 - Sofort neu erzeugen: Dienst **`ha_auto_wiki.rebuild_now`** oder Button im Panel.
-- Die Markdown-Dateien liegen unter `/config/wiki/` (Startseite `index.md`) und lassen sich z. B. mit dem File-Editor, VS Code oder Obsidian lesen.
-
-```
-wiki/
-├── index.md
-├── automations/   index.md + <automation-id>.md
-├── scripts/       index.md + <script-id>.md
-├── dashboards/    index.md + <url>.md
-├── projects/      index.md + <label>.md
-├── areas/         index.md + <bereich>.md
-└── integrations/  index.md + <domain>.md
-```
+- Die Markdown-Dateien liegen unter `/config/wiki/` (Startseite `index.md`) und lassen sich z. B. mit dem File-Editor, VS Code oder Obsidian lesen. Die Ordnerstruktur steht unter „Wo liegt was im Wiki-Ordner?“.
 
 ## Aufbau des Codes
 
@@ -335,12 +336,3 @@ wiki/
 | `frontend/ha-auto-wiki-panel.js` | Seitenleisten-Panel ohne Build-Schritt |
 
 Tests: `pip install -r requirements_test.txt && pytest`. Die Mock-Daten in `tests/mock_data.py` bilden ein Grillthermometer-Projekt mit 4 Fühlern, Zielwert-Helfern, Alarm-Schaltern, Automationen und Dashboard nach.
-
-## Bewusst noch nicht drin (Runde 2)
-
-- Energie-Dashboard (`.storage/energy`)
-- ESPHome-Konfigurationen, `python_scripts`, AppDaemon/Pyscript
-- Supervisor-Add-ons
-- Template-Sensoren und Packages als eigene Seiten
-- DokuWiki-Ausgabe
-- Filter nach Bereich/Label im Panel
