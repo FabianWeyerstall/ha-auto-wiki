@@ -120,3 +120,5 @@ async def test_vision_on_big_picture_and_placeholders_in_ws_data(hass: HomeAssis
     ws_get_data(hass, conn, {"id": 5, "type": "ha_auto_wiki/data"})
     data = conn.send_result.call_args[0][1]
     assert PLACEHOLDER in data["placeholders"]["notes"] and VISION in data["placeholders"]["vision"]
+    # Das Panel erkennt Abschnitte über diese Überschriften, nicht über eigene Kopien
+    assert data["sections"]["notes"] == ["Notizen", "Notes"] and "Technische Details" in data["sections"]["tech"]

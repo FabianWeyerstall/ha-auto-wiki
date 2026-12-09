@@ -3,6 +3,14 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.13.1
+
+**Deutsch**
+- Panel: Welche Abschnitte eingeklappt, in der einfachen Ansicht ausgeblendet oder als Notiz bearbeitbar sind, erkennt das Panel jetzt an den Überschriften, die Home Assistant aus den Textdateien mitschickt. Vorher standen eigene Kopien der deutschen und englischen Überschriften im Panel; wurde eine Überschrift umbenannt, ging das still kaputt.
+
+**English**
+- Panel: which sections are folded, hidden in the simple view or editable as notes is now recognised by the headings Home Assistant sends from the text files. Previously the panel kept its own copies of the German and English headings; renaming a heading silently broke this.
+
 ## 0.13.0
 
 Ein KI-Ergebnis pro Seite statt zwei.
