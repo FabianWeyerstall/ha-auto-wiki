@@ -3,6 +3,20 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.11.4
+
+Aufräumen ohne sichtbare Änderung im Wiki (alle Seiten werden Zeichen für Zeichen gleich erzeugt).
+
+**Deutsch**
+- Texte neu geordnet: eine Datei pro Sprache (`texts_de.py`, `texts_en.py`), jeder Schlüssel genau einmal. Bisher wurden 12 Texte an späterer Stelle still überschrieben; 12 ungenutzte Texte entfernt. Ein neuer Test meldet fehlende, doppelte und ungenutzte Schlüssel.
+- Ungenutzte Imports und leere f-Strings entfernt.
+- Vorabversionen entstehen jetzt auf Testzweigen `beta/<Name>` (Tag `v<Version>-beta.<Nr>`) statt auf dem alten Zweig `design-v2`.
+
+**English**
+- Texts reorganised: one file per language (`texts_de.py`, `texts_en.py`), every key exactly once. Previously 12 texts were silently overwritten further down; 12 unused texts removed. A new test reports missing, duplicate and unused keys.
+- Removed unused imports and empty f-strings.
+- Pre-releases are now built from test branches `beta/<name>` (tag `v<version>-beta.<number>`) instead of the old `design-v2` branch.
+
 ## 0.11.3
 
 **Deutsch**
