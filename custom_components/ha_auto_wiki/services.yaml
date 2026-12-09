@@ -59,29 +59,25 @@ get_steps:
       example: "automations/flur.md"
       selector:
         text:
-save_step_explanations:
+save_flow:
   fields:
     path:
       required: true
-      example: "automations/flur.md"
+      example: "automations/rollladen_morgens.md"
       selector:
         text:
-    steps:
-      required: true
-      example: '[{"step": 1, "text": "Wartet, bis im Flur niemand mehr ist."}]'
+    intent:
+      example: "Jeden Morgen werden alle Rollläden im Haus geöffnet."
+      selector:
+        text:
+          multiline: true
+    groups:
+      example: '[{"title": "Erdgeschoss", "text": "8 Rollläden fahren ganz auf.", "steps": [1,2,3,4,5,6,7,8]}]'
       selector:
         object:
     model:
       selector:
         text:
-orphans:
-  fields: {}
-delete_orphans:
-  fields:
-    paths:
-      example: '["_verwaist/automations/alt.md"]'
-      selector:
-        object:
 save_note:
   fields:
     path:
