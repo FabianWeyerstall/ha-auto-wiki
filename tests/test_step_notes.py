@@ -70,13 +70,23 @@ async def test_flow_services_render_once_and_mark_stale(hass: HomeAssistant, tmp
     await _settle(hass)
     text = page.read_text(encoding="utf-8")
     assert "Worum geht es?" in text and "Das Flurlicht geht bei Bewegung an." in text and "**Licht an**" in text
-    assert text.count("Claude, ") == 1 and "kann von KI erweitert werden" in text
+    assert text.count("Claude, ") == 1 and "kann von KI erweitert werden" not in text
+    # gültiger KI-Ablauf steht oben, der automatische Text eingeklappt darunter (vor den technischen Details)
+    pos = {k: text.find(k) for k in ("## Worum geht es?", "## Automatisch erzeugte Beschreibung", "### Kurz gesagt",
+                                      "### Was passiert dann?", "## Technische Details")}
+    assert all(v >= 0 for v in pos.values()), pos
+    assert pos["## Worum geht es?"] < pos["## Automatisch erzeugte Beschreibung"] < pos["### Kurz gesagt"] < pos["## Technische Details"]
+    assert "\n## Kurz gesagt" not in text and "\n## Was passiert dann?" not in text
     manager = next(iter(hass.data[DOMAIN].values()))
+    assert manager.pages and next(x for x in manager.pages if x.path == "automations/flur.md").meta["ai_flow"] is True
     manager.step_notes.flows["automations/flur.md"]["groups"][0]["items"][0]["fp"] = "alt"
     await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
     await _settle(hass)
     text = page.read_text(encoding="utf-8")
     assert "**Licht an**" in text and "bitte prüfen" in text
+    # „bitte prüfen“: automatischer Text wieder oben, KI-Ablauf darunter
+    assert "## Automatisch erzeugte Beschreibung" not in text
+    assert text.find("\n## Kurz gesagt") < text.find("\n## Worum geht es?") < text.find("\n## Was passiert dann?")
 
 
 async def test_orphan_list_manual_and_automatic_delete(hass: HomeAssistant, tmp_path: Path):
