@@ -33,6 +33,7 @@ from .const import (
     CONF_AI_TASK_ENTITY,
     CONF_BACKUP_DIR,
     CONF_READ_ACCESS,
+    CONF_READ_SECRETS,
     CONF_LANGUAGE,
     CONF_OUTPUT_DIR,
     CONF_PANEL,
@@ -55,6 +56,7 @@ def _schema(defaults: dict[str, Any]) -> vol.Schema:
             vol.Required(CONF_OUTPUT_DIR, default=defaults[CONF_OUTPUT_DIR]): TextSelector(),
             vol.Required(CONF_PANEL, default=defaults[CONF_PANEL]): BooleanSelector(),
             vol.Required(CONF_READ_ACCESS, default=defaults.get(CONF_READ_ACCESS, False)): BooleanSelector(),
+            vol.Required(CONF_READ_SECRETS, default=defaults.get(CONF_READ_SECRETS, True)): BooleanSelector(),
             vol.Optional(CONF_BACKUP_DIR, description={"suggested_value": defaults.get(CONF_BACKUP_DIR, "")}): TextSelector(),
             vol.Required(CONF_AI_ENABLED, default=defaults.get(CONF_AI_ENABLED, False)): BooleanSelector(),
         }
