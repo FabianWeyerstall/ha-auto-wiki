@@ -518,16 +518,14 @@ class MarkdownRenderer:
                    for area in sorted(by_area, key=lambda x: (x == t("no_area"), x))] or [t("affects_none")]
         affects.append("")
 
+        self.remember_ai_input(a, p)
         if ai_top:
             body += flow_block
             if desc:
                 body += [f"## {t('purpose')}", "", desc, ""]
-            body += self.ai_section(a, p)
         else:
             for title, part in auto:
                 body += [f"## {title}", "", *part]
-                if title == t("purpose"):
-                    body += self.ai_section(a, p)
             body += flow_block
 
 
@@ -669,21 +667,16 @@ class MarkdownRenderer:
         body += [f"_{by}_{more}", ""]
         return body, bool(flow.get("intent") and views and not changed)
 
-    def ai_section(self, a: Analyzed, path: str) -> list[str]:
-        """Optionaler, klar gekennzeichneter KI-Abschnitt. Ohne KI-Cache bleibt er leer."""
+    def remember_ai_input(self, a: Analyzed, path: str) -> None:
+        """Was eine KI für den Ablauf (Absicht und Gruppen) dieser Seite bräuchte. Angezeigt wird der Ablauf über step_section."""
         if self._ai_lookup is None:
-            return []
+            return
         from .ai import AiInput  # noqa: PLC0415
 
         cfg = a.item.config
         local = "\n".join([*a.purpose, a.summary, *a.narrative])
-        item = AiInput(path=path, title=a.title, kind=a.item.kind, description=(cfg.get("description") or "").strip(),
-                       local_text=local, yaml=dump_yaml(cfg))
-        self.ai_inputs.append(item)
-        found = self._ai_lookup(item)
-        if not found:
-            return []
-        return self._ai_lines(found)
+        self.ai_inputs.append(AiInput(path=path, title=a.title, kind=a.item.kind, description=(cfg.get("description") or "").strip(),
+                                      local_text=local, yaml=dump_yaml(cfg)))
 
     def _ai_lines(self, found: tuple[str, str, str]) -> list[str]:
         text, model, stamp = found

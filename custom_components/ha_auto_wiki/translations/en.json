@@ -140,8 +140,8 @@
       }
     },
     "pending_explanations": {
-      "name": "List pending explanations",
-      "description": "Lists automations/scripts without a current AI explanation.",
+      "name": "List open AI work",
+      "description": "Lists automations/scripts without a current flow (intent and groups) and the page \"The big picture\" if its text is missing.",
       "fields": {
         "limit": {
           "name": "Limit",
@@ -150,8 +150,8 @@
       }
     },
     "save_explanation": {
-      "name": "Save AI explanation",
-      "description": "Stores an explanation for a page. It is shown marked as AI-generated; secrets are removed again.",
+      "name": "Save text for \"The big picture\"",
+      "description": "Saves the AI text for the page overview/big-picture.md. It is marked as AI-generated, secrets are removed again. Automations and scripts get their flow via \"save_flow\".",
       "fields": {
         "path": {
           "name": "Path",
