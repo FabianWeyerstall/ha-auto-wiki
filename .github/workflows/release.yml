@@ -1,11 +1,11 @@
 name: Release
 
 # Legt zu jeder Version in manifest.json ein GitHub-Release (und den Tag) an, falls es noch keins gibt.
-# Auf dem Testzweig design-v2 entsteht stattdessen eine Vorabversion (Tag v<Version>-design.<Lauf>).
+# Auf einem Testzweig beta/<name> entsteht stattdessen eine Vorabversion (Tag v<Version>-beta.<Lauf>).
 # HACS erkennt Updates an Releases. Die Release-Notizen kommen aus CHANGELOG.md.
 on:
   push:
-    branches: [main, design-v2]
+    branches: [main, 'beta/**']
 
 permissions:
   contents: write
@@ -24,7 +24,7 @@ jobs:
           flags=""
           if [ "$GITHUB_REF_NAME" != "main" ]; then
             # Testzweig: Vorabversion (HACS: "Betaversionen anzeigen"), die Version bleibt unverändert
-            tag="v${version}-design.${GITHUB_RUN_NUMBER}"
+            tag="v${version}-beta.${GITHUB_RUN_NUMBER}"
             flags="--prerelease"
           fi
           if gh release view "$tag" >/dev/null 2>&1; then
