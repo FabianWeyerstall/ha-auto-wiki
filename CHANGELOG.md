@@ -3,6 +3,20 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.12.0
+
+Weniger Einstellungen, gleiche Wiki-Seiten.
+
+**Deutsch**
+- KI-Erklärungen gibt es nur noch über zwei Wege: MCP (dein KI-Assistent, nichts wird gesendet) und Home-Assistant-KI (AI Task). Die direkten Anbieter Anthropic und OpenAI-kompatibel sind entfallen, ebenso die Felder API-Schlüssel, Modell und Server-Adresse. Wer AI Task nutzt, wählt Cloud oder lokales Modell (z. B. Ollama) in Home Assistant selbst.
+- Beim Update wird ein gespeicherter API-Schlüssel aus der Konfiguration gelöscht und ein direkter Anbieter auf MCP umgestellt (Hinweis im Log). Vorhandene KI-Texte bleiben sichtbar, bis sie neu erklärt werden.
+- Panel: „Ansicht anpassen“ (Abschnitte je Seitentyp umsortieren oder ausblenden) entfällt. Der Schalter „Einfache Ansicht / Alle Details“ bleibt. Die Einstellung lag nur im jeweiligen Browser und war für Laien eher verwirrend.
+
+**English**
+- AI explanations now come only two ways: MCP (your AI assistant, nothing is sent) and Home Assistant AI (AI Task). The direct providers Anthropic and OpenAI-compatible are gone, as are the fields API key, model and server URL. With AI Task you choose a cloud or local model (e.g. Ollama) in Home Assistant itself.
+- On update, a stored API key is deleted from the configuration and a direct provider is switched to MCP (note in the log). Existing AI texts stay visible until they are explained again.
+- Panel: "Customize view" (reorder or hide sections per page type) is gone. The switch "Simple view / All details" stays. The setting was only stored in the browser and tended to confuse beginners.
+
 ## 0.11.5
 
 **Deutsch**

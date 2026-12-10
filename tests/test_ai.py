@@ -11,7 +11,6 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry, async_
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
-from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
@@ -19,7 +18,6 @@ from custom_components.ha_auto_wiki.ai import (
     AiError,
     AiInput,
     AiSettings,
-    async_complete,
     build_prompt,
     content_hash,
 )
@@ -46,13 +44,13 @@ def _item(yaml: str = SECRET_YAML, local: str = "Öffnet die Garage.") -> AiInpu
 
 
 # ---------------------------------------------------------------- Einstellungen
-def test_ai_is_off_by_default_and_needs_credentials():
+def test_ai_is_off_by_default_and_only_has_two_ways():
     assert AiSettings.from_options({}).usable is False
-    assert AiSettings.from_options({"ai_enabled": True, "ai_provider": "anthropic"}).usable is False
-    assert AiSettings.from_options({"ai_enabled": True, "ai_provider": "anthropic", "ai_api_key": "sk-x"}).usable is True
-    local = AiSettings.from_options({"ai_enabled": True, "ai_provider": "openai_compatible"})
-    assert local.usable is True and local.base_url == "http://localhost:11434/v1"
-    assert AiSettings.from_options({"ai_enabled": True, "ai_provider": "anthropic", "ai_api_key": "k"}).model == "claude-haiku-5-5"
+    assert AiSettings.from_options({"ai_enabled": True}).provider == "mcp"
+    assert AiSettings.from_options({"ai_enabled": True, "ai_provider": "ai_task"}).model == "AI Task"
+    # Frühere direkte Anbieter fallen auf MCP zurück (nichts wird gesendet)
+    old = AiSettings.from_options({"ai_enabled": True, "ai_provider": "anthropic", "ai_api_key": "sk-x"})
+    assert old.provider == "mcp" and old.pull is True
 
 
 # ---------------------------------------------------------------- Datenschutz
@@ -65,7 +63,7 @@ def test_prompt_never_contains_secrets_or_webhook_ids():
 
 
 def test_hash_changes_only_with_configuration():
-    settings = AiSettings.from_options({"ai_enabled": True, "ai_provider": "anthropic", "ai_api_key": "k"})
+    settings = AiSettings.from_options({"ai_enabled": True, "ai_provider": "ai_task"})
     base = content_hash(_item(), "de", settings)
     assert base == content_hash(_item(local="Anderer lokaler Text"), "de", settings)
     assert base != content_hash(_item(yaml=SECRET_YAML + "mode: restart\n"), "de", settings)
@@ -95,36 +93,6 @@ def test_ai_section_is_clearly_labelled_and_optional():
     assert {i.path for i in renderer.ai_inputs} >= {"automations/1650000000000.md", "scripts/bbq-alarm-quittieren.md"}
 
 
-# ---------------------------------------------------------------- Anbieter
-async def test_anthropic_request(hass: HomeAssistant, aioclient_mock):
-    aioclient_mock.post("https://api.anthropic.com/v1/messages", json={"content": [{"type": "text", "text": "**Idee:** Test."}]})
-    settings = AiSettings.from_options({"ai_enabled": True, "ai_provider": "anthropic", "ai_api_key": "sk-test"})
-    text = await async_complete(async_get_clientsession(hass), settings, "de", "Prompt")
-    assert text == "**Idee:** Test."
-    _, url, body, headers = aioclient_mock.mock_calls[0]
-    assert str(url) == "https://api.anthropic.com/v1/messages"
-    assert headers["x-api-key"] == "sk-test" and headers["anthropic-version"] == "2023-06-01"
-    assert body["model"] == "claude-haiku-5-5" and body["messages"][0]["content"] == "Prompt"
-    assert "Deutsch" in body["system"]
-
-
-async def test_local_openai_compatible_request_and_errors(hass: HomeAssistant, aioclient_mock):
-    aioclient_mock.post("http://ollama.local:11434/v1/chat/completions", json={"choices": [{"message": {"content": "**Idea:** ok"}}]})
-    settings = AiSettings.from_options({"ai_enabled": True, "ai_provider": "openai_compatible", "ai_base_url": "http://ollama.local:11434/v1/", "ai_model": "qwen"})
-    assert await async_complete(async_get_clientsession(hass), settings, "en", "P") == "**Idea:** ok"
-    _, _, body, headers = aioclient_mock.mock_calls[0]
-    assert body["model"] == "qwen" and body["messages"][0]["role"] == "system" and "authorization" not in headers
-
-    aioclient_mock.clear_requests()
-    aioclient_mock.post("http://ollama.local:11434/v1/chat/completions", status=500)
-    try:
-        await async_complete(async_get_clientsession(hass), settings, "en", "P")
-    except AiError as err:
-        assert str(err) == "HTTP 500"
-    else:
-        raise AssertionError("AiError erwartet")
-
-
 # ---------------------------------------------------------------- End-to-end
 AUTOMATIONS = [{
     "id": "flur",
@@ -137,7 +105,7 @@ AUTOMATIONS = [{
     "triggers": [{"trigger": "webhook", "webhook_id": "geheimer-hook-4711", "local_only": True}],
     "actions": [{"delay": 1}],
 }]
-OLLAMA = "http://localhost:11434/v1/chat/completions"
+AI_TASK = "custom_components.ha_auto_wiki.manager.async_complete_ai_task"
 
 
 async def _setup(hass: HomeAssistant, tmp_path: Path, **ai) -> MockConfigEntry:
@@ -168,37 +136,37 @@ async def test_disabled_ai_makes_no_requests(hass: HomeAssistant, tmp_path: Path
     assert "KI-Erklärung" not in (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
 
 
-async def test_ai_fill_cache_and_secret_protection(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
-    aioclient_mock.post(OLLAMA, json={"choices": [{"message": {"content": "**Idee:** Macht Licht."}}]})
-    await _setup(hass, tmp_path, ai_enabled=True, ai_provider="openai_compatible")
-    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
-    await _settle(hass)
+async def test_ai_fill_cache_and_secret_protection(hass: HomeAssistant, tmp_path: Path):
+    with patch(AI_TASK, return_value="**Idee:** Macht Licht.") as mocked:
+        await _setup(hass, tmp_path, ai_enabled=True, ai_provider="ai_task")
+        await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+        await _settle(hass)
 
-    page = (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
-    assert "## KI-Erklärung" in page and "KI-generiert (llama3.1," in page and "**Idee:** Macht Licht." in page
-    calls = aioclient_mock.call_count
-    assert calls >= 2  # beide Automationen
-    for _, _, body, _ in aioclient_mock.mock_calls:
-        assert "geheimer-hook-4711" not in str(body)
+        page = (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
+        assert "## KI-Erklärung" in page and "KI-generiert (AI Task," in page and "**Idee:** Macht Licht." in page
+        calls = mocked.call_count
+        assert calls >= 2  # beide Automationen
+        for call in mocked.call_args_list:
+            assert "geheimer-hook-4711" not in str(call)
 
-    # Unveränderte Konfiguration: keine neuen Anfragen
-    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
-    await _settle(hass)
-    assert aioclient_mock.call_count == calls
+        # Unveränderte Konfiguration: keine neuen Anfragen
+        await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+        await _settle(hass)
+        assert mocked.call_count == calls
 
 
-async def test_ai_failure_keeps_local_page(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
-    aioclient_mock.post(OLLAMA, status=503)
-    await _setup(hass, tmp_path, ai_enabled=True, ai_provider="openai_compatible")
-    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
-    await _settle(hass)
-    page = (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
-    assert "## Was passiert dann?" in page and "KI-Erklärung" not in page
-    calls = aioclient_mock.call_count
-    # Fehlschläge werden nicht sofort wiederholt (keine Endlosschleife)
-    await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
-    await _settle(hass)
-    assert aioclient_mock.call_count == calls
+async def test_ai_failure_keeps_local_page(hass: HomeAssistant, tmp_path: Path):
+    with patch(AI_TASK, side_effect=AiError("boom")) as mocked:
+        await _setup(hass, tmp_path, ai_enabled=True, ai_provider="ai_task")
+        await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+        await _settle(hass)
+        page = (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
+        assert "## Was passiert dann?" in page and "KI-Erklärung" not in page
+        calls = mocked.call_count
+        # Fehlschläge werden nicht sofort wiederholt (keine Endlosschleife)
+        await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
+        await _settle(hass)
+        assert mocked.call_count == calls
 
 
 async def test_config_flow_ai_step(hass: HomeAssistant):
@@ -210,15 +178,23 @@ async def test_config_flow_ai_step(hass: HomeAssistant):
             result["flow_id"], {"language": "de", "output_dir": "wiki", "show_panel": True, "ai_enabled": True}
         )
         assert step["type"] is FlowResultType.FORM and step["step_id"] == "ai"
-        bad = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"ai_provider": "anthropic", "ai_api_key": "", "ai_model": "", "ai_base_url": "", "ai_max_per_run": 25}
-        )
-        assert bad["errors"] == {"ai_api_key": "ai_key_required"}
-        ok = await hass.config_entries.flow.async_configure(
-            result["flow_id"], {"ai_provider": "anthropic", "ai_api_key": "sk-x", "ai_model": "", "ai_base_url": "", "ai_max_per_run": 10}
-        )
+        ok = await hass.config_entries.flow.async_configure(result["flow_id"], {"ai_provider": "ai_task", "ai_max_per_run": 10})
     assert ok["type"] is FlowResultType.CREATE_ENTRY
-    assert ok["data"]["ai_enabled"] is True and ok["data"]["ai_api_key"] == "sk-x" and ok["data"]["ai_max_per_run"] == 10
+    assert ok["data"]["ai_enabled"] is True and ok["data"]["ai_provider"] == "ai_task" and ok["data"]["ai_max_per_run"] == 10
+
+
+async def test_migration_removes_api_keys(hass: HomeAssistant, tmp_path: Path):
+    """Version 1 mit direktem Anbieter: Schlüssel und Adressen verschwinden, Anbieter wird MCP."""
+    hass.config.config_dir = str(tmp_path)
+    for comp in ("http", "frontend", "panel_custom", "websocket_api"):
+        hass.config.components.add(comp)
+    entry = MockConfigEntry(domain=DOMAIN, version=1, data={"language": "de", "output_dir": "wiki", "show_panel": False},
+                            options={"ai_enabled": True, "ai_provider": "anthropic", "ai_api_key": "sk-geheim", "ai_model": "x", "ai_base_url": "https://a"})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert entry.version == 2
+    assert entry.options == {"ai_enabled": True, "ai_provider": "mcp"}
 
 
 # ---------------------------------------------------------------- MCP + AI Task
