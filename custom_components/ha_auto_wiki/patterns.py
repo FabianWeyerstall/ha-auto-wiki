@@ -6,7 +6,7 @@ import re
 from collections.abc import Callable
 from typing import Any
 
-from .explain import as_list, get_actions, get_conditions, get_triggers
+from .explain import get_actions, get_conditions, get_triggers
 from .quirks import HELPER_DOMAINS, collect_entities
 
 MOTION = re.compile(r"bewegung|motion|presence|präsenz|praesenz|occupancy", re.I)

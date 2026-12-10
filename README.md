@@ -318,7 +318,7 @@ Manuell geht es auch: Ordner `custom_components/ha_auto_wiki` nach `/config/cust
 
 ### Vorabversionen testen
 
-Neue Layouts werden zuerst als Vorabversion (Tag `v<Version>-design.<Nr>`) bereitgestellt. In HACS: Repository öffnen, ⋮, „Erneut herunterladen“, „Betaversionen anzeigen“ einschalten und die Vorabversion wählen. Nur Panel-Änderungen brauchen keinen Neustart: Datei `frontend/ha-auto-wiki-panel.js` ersetzen und den Browser hart neu laden. Änderungen an Python-Dateien brauchen einen Neustart des HA-Kerns.
+Neue Layouts werden zuerst als Vorabversion (Testzweig `beta/<Name>`, Tag `v<Version>-beta.<Nr>`) bereitgestellt. In HACS: Repository öffnen, ⋮, „Erneut herunterladen“, „Betaversionen anzeigen“ einschalten und die Vorabversion wählen. Nur Panel-Änderungen brauchen keinen Neustart: Datei `frontend/ha-auto-wiki-panel.js` ersetzen und den Browser hart neu laden. Änderungen an Python-Dateien brauchen einen Neustart des HA-Kerns.
 
 ## Benutzung
 
@@ -336,7 +336,8 @@ Neue Layouts werden zuerst als Vorabversion (Tag `v<Version>-design.<Nr>`) berei
 | `dashboards.py` | Karten-Analyse und gewichtete Zuordnung von Automationen/Skripten |
 | `renderer_markdown.py` | Erzeugt alle Seiten |
 | `storage.py` | Schreibt Dateien (im Executor), erhält Notizen, schwärzt Geheimnisse, räumt auf |
-| `i18n.py` | Alle Texte auf Deutsch und Englisch |
+| `i18n.py` | Übersetzer `t("schlüssel")` |
+| `texts_de.py`, `texts_en.py` | Alle Texte, eine Datei pro Sprache. Neue Texte immer in beiden anlegen (`tests/test_texts.py` prüft fehlende, doppelte und ungenutzte Schlüssel) |
 | `frontend/ha-auto-wiki-panel.js` | Seitenleisten-Panel ohne Build-Schritt |
 
 Tests: `pip install -r requirements_test.txt && pytest`. Die Mock-Daten in `tests/mock_data.py` bilden ein Grillthermometer-Projekt mit 4 Fühlern, Zielwert-Helfern, Alarm-Schaltern, Automationen und Dashboard nach.

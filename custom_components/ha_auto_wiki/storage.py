@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from .const import GENERATED_MARKER
-from .redaction import REDACTED, Redactor
+from .redaction import Redactor
 
 _LOGGER = logging.getLogger(__name__)
 

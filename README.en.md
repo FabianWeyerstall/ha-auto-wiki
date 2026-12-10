@@ -318,7 +318,7 @@ Manual installation also works: copy the folder `custom_components/ha_auto_wiki`
 
 ### Testing pre-releases
 
-New layouts are provided as a pre-release first (tag `v<version>-design.<number>`). In HACS: open the repository, ⋮, "Redownload", switch on "Show beta versions" and choose the pre-release. Only panel changes need no restart: replace the file `frontend/ha-auto-wiki-panel.js` and hard-reload the browser. Changes to Python files need a restart of the HA core.
+New layouts are provided as a pre-release first (test branch `beta/<name>`, tag `v<version>-beta.<number>`). In HACS: open the repository, ⋮, "Redownload", switch on "Show beta versions" and choose the pre-release. Only panel changes need no restart: replace the file `frontend/ha-auto-wiki-panel.js` and hard-reload the browser. Changes to Python files need a restart of the HA core.
 
 ## Usage
 
@@ -336,7 +336,8 @@ New layouts are provided as a pre-release first (tag `v<version>-design.<number>
 | `dashboards.py` | Card analysis and weighted assignment of automations/scripts |
 | `renderer_markdown.py` | Generates all pages |
 | `storage.py` | Writes files (in the executor), keeps notes, redacts secrets, cleans up |
-| `i18n.py` | All texts in German and English |
+| `i18n.py` | Translator `t("key")` |
+| `texts_de.py`, `texts_en.py` | All texts, one file per language. Always add new texts to both (`tests/test_texts.py` checks for missing, duplicate and unused keys) |
 | `frontend/ha-auto-wiki-panel.js` | Sidebar panel without a build step |
 
 Tests: `pip install -r requirements_test.txt && pytest`. The mock data in `tests/mock_data.py` reproduces a grill thermometer project with 4 probes, target-value helpers, alarm switches, automations and a dashboard.

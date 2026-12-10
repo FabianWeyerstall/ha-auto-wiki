@@ -22,7 +22,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
-from .ai import DEFAULT_MAX_PER_RUN, PROVIDER_AI_TASK, PROVIDER_ANTHROPIC, PROVIDER_MCP, PROVIDER_OPENAI, PROVIDERS
+from .ai import DEFAULT_MAX_PER_RUN, PROVIDER_ANTHROPIC, PROVIDER_MCP, PROVIDER_OPENAI, PROVIDERS
 from .const import (
     CONF_AI_API_KEY,
     CONF_AI_BASE_URL,

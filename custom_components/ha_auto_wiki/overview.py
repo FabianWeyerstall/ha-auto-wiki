@@ -379,7 +379,7 @@ def render_topics(smap: SystemMap, renderer: Any, t: Any, slugify: Any, md_escap
     p = "overview/topics.md"
     link = renderer.link
     by_key = {topic.key: topic for topic in smap.topics}
-    body = [t("ov_topics_intro"), "", f"> [!NOTE]", f"> {t('ov_topics_confidence_note')}", ""]
+    body = [t("ov_topics_intro"), "", "> [!NOTE]", f"> {t('ov_topics_confidence_note')}", ""]
     body += [f"## {t('ov_toc')}", ""]
     for topic in smap.topics:
         marks = {"high": "●", "medium": "◐", "low": "○"}[topic.confidence]
@@ -429,7 +429,7 @@ def render_topics(smap: SystemMap, renderer: Any, t: Any, slugify: Any, md_escap
             body.append(f"- **{md_escape(area)}:** " + ", ".join(md_escape(n) for n in by_area[area]))
         body.append("")
     if smap.unlabeled:
-        body += [f"## {t('ov_unlabeled')}", "", f"> [!NOTE]", f"> {t('ov_unlabeled_hint')}", ""]
+        body += [f"## {t('ov_unlabeled')}", "", "> [!NOTE]", f"> {t('ov_unlabeled_hint')}", ""]
         for u in smap.unlabeled:
             if u["suggestion"]:
                 sug = t("ov_unl_suggest_exists" if u["label_exists"] else "ov_unl_suggest_new", label=md_escape(u["suggestion"]))
