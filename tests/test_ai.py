@@ -71,26 +71,32 @@ def test_hash_changes_only_with_configuration():
 
 
 # ---------------------------------------------------------------- Darstellung
-def test_ai_section_is_clearly_labelled_and_optional():
-    plain = {p.path: p.text for p in MarkdownRenderer(snapshot()).render()}
-    assert "KI-Erklärung" not in plain["automations/1650000000000.md"]
-
+def test_automation_pages_have_one_ai_result_the_flow():
+    """Automationen bekommen keinen zweiten KI-Text mehr, nur Absicht und Gruppen; registriert werden sie trotzdem."""
     def lookup(item):
-        if item.path == "automations/1650000000000.md":
-            return ("## Überschrift\n**Idee:** Licht im Flur nachts.\n\n**Gut zu wissen:** Nachlauf 2 Minuten.", "claude-haiku-5-5", "2026-12-07")
-        return None
+        return ("**Idee:** alter Text.", "Claude", "2026-12-07")
 
     renderer = MarkdownRenderer(snapshot(), lookup)
     pages = {p.path: p.text for p in renderer.render()}
-    text = pages["automations/1650000000000.md"]
-    assert "## KI-Erklärung" in text
-    assert "> 🤖 KI-generiert (claude-haiku-5-5, 2026-12-07). Kann Fehler enthalten." in text
-    assert "**Idee:** Licht im Flur nachts." in text
-    assert "## Überschrift" not in text  # KI darf keine eigenen Abschnitte anlegen
-    # Der lokale Text bleibt vollständig erhalten
-    assert "## Zweck" in text
-    assert "KI-Erklärung" not in pages["automations/1650000000002.md"]
-    assert {i.path for i in renderer.ai_inputs} >= {"automations/1650000000000.md", "scripts/bbq-alarm-quittieren.md"}
+    assert "KI-Erklärung" not in pages["automations/1650000000000.md"]
+    assert "## Zweck" in pages["automations/1650000000000.md"]
+    assert {i.path for i in renderer.ai_inputs} >= {"automations/1650000000000.md", "scripts/bbq-alarm-quittieren.md", "overview/big-picture.md"}
+    assert "## KI-Erklärung" in pages["overview/big-picture.md"]  # „Das große Ganze“ behält seinen Text
+
+
+def test_parse_flow_accepts_code_blocks_and_drops_bad_steps():
+    from custom_components.ha_auto_wiki.ai import parse_flow
+
+    intent, groups = parse_flow('```json\n{"intent": "Zweck.", "groups": [{"title": "A", "text": "a", "steps": [1, 2, 9]},'
+                                ' {"title": "B", "text": "b", "steps": [2]}]}\n```', 2)
+    assert intent == "Zweck." and groups == [("A", "a", [1, 2])]
+    for bad in ("kein json", '{"groups": []}'):
+        try:
+            parse_flow(bad, 2)
+        except AiError:
+            pass
+        else:
+            raise AssertionError("AiError erwartet")
 
 
 # ---------------------------------------------------------------- End-to-end
@@ -137,15 +143,15 @@ async def test_disabled_ai_makes_no_requests(hass: HomeAssistant, tmp_path: Path
 
 
 async def test_ai_fill_cache_and_secret_protection(hass: HomeAssistant, tmp_path: Path):
-    with patch(AI_TASK, return_value="**Idee:** Macht Licht.") as mocked:
+    with patch(AI_TASK, return_value='{"intent": "Macht nachts Licht im Flur.", "groups": [{"title": "Licht", "text": "Das Flurlicht geht an.", "steps": [1]}]}') as mocked:
         await _setup(hass, tmp_path, ai_enabled=True, ai_provider="ai_task")
         await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
         await _settle(hass)
 
         page = (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
-        assert "## KI-Erklärung" in page and "KI-generiert (AI Task," in page and "**Idee:** Macht Licht." in page
+        assert "## Worum geht es?" in page and "Macht nachts Licht im Flur." in page and "🤖 AI Task," in page
         calls = mocked.call_count
-        assert calls >= 2  # beide Automationen
+        assert calls >= 2  # beide Automationen (und „Das große Ganze“)
         for call in mocked.call_args_list:
             assert "geheimer-hook-4711" not in str(call)
 
@@ -161,7 +167,7 @@ async def test_ai_failure_keeps_local_page(hass: HomeAssistant, tmp_path: Path):
         await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
         await _settle(hass)
         page = (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
-        assert "## Was passiert dann?" in page and "KI-Erklärung" not in page
+        assert "## Was passiert dann?" in page and "Worum geht es?" not in page
         calls = mocked.call_count
         # Fehlschläge werden nicht sofort wiederholt (keine Endlosschleife)
         await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
@@ -228,24 +234,31 @@ async def test_mcp_tools_roundtrip(hass: HomeAssistant, tmp_path: Path, aioclien
     page = await _call(hass, "wiki_get_page", {"path": "automations/hook.md"})
     assert "geheimer-hook-4711" not in page["text"] and page["needs_explanation"] is True
 
-    await _call(hass, "wiki_save_explanation", {
-        "path": "automations/hook.md", "text": "**Idee:** Öffnet nichts. Code geheimer-hook-4711 steht hier.", "model": "Claude"})
+    # Automationen bekommen keinen freien Text mehr, sondern Absicht und Gruppen
+    try:
+        await _call(hass, "wiki_save_explanation", {"path": "automations/hook.md", "text": "**Idee:** Öffnet nichts.", "model": "Claude"})
+    except Exception as err:
+        assert "save_flow" in str(err)
+    else:
+        raise AssertionError("Fehler erwartet")
+    await _call(hass, "wiki_save_flow", {"path": "automations/hook.md", "intent": "Öffnet nichts. Code geheimer-hook-4711.",
+                                         "groups": [{"title": "Warten", "text": "Wartet kurz.", "steps": [1]}], "model": "Claude"})
     await _settle(hass)
     text = (tmp_path / "wiki" / "automations" / "hook.md").read_text(encoding="utf-8")
-    assert "## KI-Erklärung" in text and "KI-generiert (Claude," in text
+    assert "## Worum geht es?" in text and "🤖 Claude," in text
     assert "geheimer-hook-4711" not in text
     pending = await _call(hass, "wiki_pending_explanations", {})
     assert "automations/hook.md" not in [p["path"] for p in pending["pending"]]
 
 
 async def test_ai_task_provider(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
-    with patch("custom_components.ha_auto_wiki.manager.async_complete_ai_task", return_value="**Idee:** Von der HA-KI.") as mocked:
+    with patch(AI_TASK, return_value='{"intent": "Macht nachts Licht im Flur.", "groups": [{"title": "Licht", "text": "Das Flurlicht geht an.", "steps": [1]}]}') as mocked:
         await _setup(hass, tmp_path, ai_enabled=True, ai_provider="ai_task")
         await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
         await _settle(hass)
     assert mocked.called and aioclient_mock.call_count == 0
     text = (tmp_path / "wiki" / "automations" / "flur.md").read_text(encoding="utf-8")
-    assert "Von der HA-KI." in text and "KI-generiert" in text
+    assert "Macht nachts Licht im Flur." in text and "1. **Licht**: Das Flurlicht geht an." in text
 
 
 async def test_services_without_mcp_server(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
@@ -261,11 +274,12 @@ async def test_services_without_mcp_server(hass: HomeAssistant, tmp_path: Path, 
     page = await svc("get_page", {"path": "automations/hook.md"})
     assert "geheimer-hook-4711" not in page["text"]
     assert (await svc("search", {"query": "flurlicht"}))["total"] >= 1
-    await hass.services.async_call(DOMAIN, "save_explanation", {
-        "path": "automations/hook.md", "text": "**Idee:** Tut nichts. geheimer-hook-4711"}, blocking=True)
+    await hass.services.async_call(DOMAIN, "save_flow", {
+        "path": "automations/hook.md", "intent": "Tut nichts. geheimer-hook-4711",
+        "groups": [{"title": "Warten", "text": "Wartet kurz.", "steps": [1]}]}, blocking=True)
     await _settle(hass)
     text = (tmp_path / "wiki" / "automations" / "hook.md").read_text(encoding="utf-8")
-    assert "KI-generiert (über MCP," in text and "geheimer-hook-4711" not in text
+    assert "🤖 über MCP," in text and "geheimer-hook-4711" not in text
     assert aioclient_mock.call_count == 0
     try:
         await hass.services.async_call(DOMAIN, "save_explanation", {"path": "x.md", "text": "zu kurz"}, blocking=True)
@@ -300,39 +314,44 @@ async def test_big_picture_explanation_via_service(hass: HomeAssistant, tmp_path
     assert aioclient_mock.call_count == 0
 
 
+async def _save_hook_flow(hass: HomeAssistant, intent: str) -> None:
+    await _call(hass, "wiki_save_flow", {"path": "automations/hook.md", "intent": intent,
+                                         "groups": [{"title": "Warten", "text": "Wartet kurz.", "steps": [1]}], "model": "Claude"})
+    await _settle(hass)
+
+
 async def test_explanations_and_notes_survive_rebuild_and_reload(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
     await _setup(hass, tmp_path, ai_enabled=True, ai_provider="mcp")
     await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
     await _settle(hass)
-    await _call(hass, "wiki_save_explanation", {"path": "automations/hook.md", "text": "**Idee:** bleibt erhalten.", "model": "Claude"})
-    await _settle(hass)
+    await _save_hook_flow(hass, "Bleibt erhalten.")
     page = tmp_path / "wiki" / "automations" / "hook.md"
-    assert "bleibt erhalten" in page.read_text(encoding="utf-8")
+    assert "Bleibt erhalten." in page.read_text(encoding="utf-8")
     await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
     await _settle(hass)
-    assert "bleibt erhalten" in page.read_text(encoding="utf-8")
+    assert "Bleibt erhalten." in page.read_text(encoding="utf-8")
     # Neustart: Konfigurationseintrag neu laden
     entry = hass.config_entries.async_entries(DOMAIN)[0]
     assert await hass.config_entries.async_reload(entry.entry_id)
     await hass.async_block_till_done()
     await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
     await _settle(hass)
-    assert "bleibt erhalten" in page.read_text(encoding="utf-8")
+    assert "Bleibt erhalten." in page.read_text(encoding="utf-8")
 
 
-async def test_changed_automation_keeps_old_explanation_marked_outdated(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
+async def test_changed_steps_keep_flow_marked_for_checking(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
     await _setup(hass, tmp_path, ai_enabled=True, ai_provider="mcp")
     await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
     await _settle(hass)
-    await _call(hass, "wiki_save_explanation", {"path": "automations/hook.md", "text": "**Idee:** alt aber da.", "model": "Claude"})
-    await _settle(hass)
+    await _save_hook_flow(hass, "Alt aber da.")
     manager = next(iter(hass.data[DOMAIN].values()))
-    for entry in manager.ai_cache.entries.values():
-        entry["hash"] = "geaendert"  # Konfiguration hat sich geändert
+    for group in manager.step_notes.flows["automations/hook.md"]["groups"]:
+        for item in group["items"]:
+            item["fp"] = "geaendert"  # Schritt hat sich geändert
     await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
     await _settle(hass)
     text = (tmp_path / "wiki" / "automations" / "hook.md").read_text(encoding="utf-8")
-    assert "alt aber da." in text and "veraltet" in text
+    assert "Alt aber da." in text and "bitte prüfen" in text
     pending = await _call(hass, "wiki_pending_explanations", {})
     assert "automations/hook.md" in [p["path"] for p in pending["pending"]]
 
@@ -348,8 +367,7 @@ async def test_changes_service_lists_pending_and_recent_changes(hass: HomeAssist
     res = await changes({"limit": 50})
     assert res["ai_explanations"] is True and res["pending_total"] >= 1
     assert "automations/hook.md" in [p["path"] for p in res["pending"]]
-    await hass.services.async_call(DOMAIN, "save_explanation", {"path": "automations/hook.md", "text": "Tut nichts Besonderes."}, blocking=True)
-    await _settle(hass)
+    await _save_hook_flow(hass, "Tut nichts Besonderes.")
     res = await changes({"limit": 1})
     assert len(res["pending"]) <= 1
     assert "automations/hook.md" not in [p["path"] for p in (await changes({}))["pending"]]

@@ -41,7 +41,7 @@ save_explanation:
   fields:
     path:
       required: true
-      example: "automations/flur.md"
+      example: "overview/big-picture.md"
       selector:
         text:
     text:

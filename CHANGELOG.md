@@ -3,6 +3,24 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.13.0
+
+Ein KI-Ergebnis pro Seite statt zwei.
+
+**Deutsch**
+- Automationen und Skripte bekommen von der KI nur noch eines: Absicht und Gruppen („Worum geht es?“, „Was dabei passiert“). Der frühere zusätzliche Abschnitt „KI-Erklärung“ („Idee“ und „Gut zu wissen“) entfällt auf diesen Seiten. Der automatische Text bleibt wie bisher die Grundlage.
+- Offene KI-Arbeit (`pending_explanations`, `changes`) heißt jetzt: kein Ablauf, Schritte geändert („bitte prüfen“) oder neue Schritte ohne Gruppe.
+- Mit Home-Assistant-KI (AI Task) erzeugt Auto Wiki Absicht und Gruppen selbst (Antwort als JSON).
+- `save_explanation` gilt nur noch für „Das große Ganze“. Für Automationen meldet es einen Fehler mit Hinweis auf `save_flow`. Der Kurzbefehl für Claude in der Anleitung ist angepasst.
+- Bisher gespeicherte „KI-Erklärungen“ von Automationen werden nicht mehr angezeigt. Sie stehen als offen in `changes` und bekommen beim nächsten Durchlauf Absicht und Gruppen.
+
+**English**
+- Automations and scripts now get only one thing from the AI: intent and groups ("What is it about?", "What happens"). The former extra section "AI explanation" ("Idea" and "Good to know") is gone on these pages. The automatic text stays the basis as before.
+- Open AI work (`pending_explanations`, `changes`) now means: no flow, steps changed ("please check") or new steps without a group.
+- With Home Assistant AI (AI Task), Auto Wiki creates intent and groups itself (answer as JSON).
+- `save_explanation` now only applies to "The big picture". For automations it reports an error pointing to `save_flow`. The quick start for Claude in the README is updated.
+- Previously stored "AI explanations" of automations are no longer shown. They are listed as open in `changes` and get intent and groups on the next run.
+
 ## 0.12.0
 
 Weniger Einstellungen, gleiche Wiki-Seiten.

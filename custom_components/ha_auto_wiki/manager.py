@@ -18,9 +18,9 @@ from homeassistant.helpers.storage import Store
 
 from homeassistant.util import dt as dt_util
 
-from .ai import AiCache, AiError, AiSettings, async_complete_ai_task, build_prompt, content_hash
+from .ai import build_flow_prompt, parse_flow, AiCache, AiError, AiSettings, async_complete_ai_task, build_prompt, content_hash
 from .collector import async_collect
-from .step_notes import StepNotes, resolve as step_resolve
+from .step_notes import OK as STEP_OK, StepNotes, resolve as step_resolve
 from .const import (
     BACKUP_EVERY_DAYS,
     CONF_ORPHAN_CLEANUP,
@@ -110,7 +110,8 @@ class WikiManager:
         self.step_infos: dict[str, list[Any]] = {}  # Seitenpfad -> Schritte (aus dem letzten Lauf)
         self._ai_task: asyncio.Task | None = None
         self.ai_pending = 0
-        self.ai_index: dict[str, tuple[Any, str]] = {}  # Seitenpfad -> (AiInput, Hash)
+        self.ai_index: dict[str, tuple[Any, str]] = {}  # Seitenpfad -> (AiInput, Hash), nur „Das große Ganze“
+        self.flow_index: dict[str, Any] = {}  # Seitenpfad -> AiInput, Automationen und Skripte
         self._secrets: set[str] = set()
         self.pages: list[Page] = []
         self.custom: dict[str, CustomPage] = {}
@@ -233,16 +234,33 @@ class WikiManager:
         return found["text"] if found else None
 
     def needs_explanation(self, path: str) -> bool:
+        if path in self.flow_index:
+            return self.flow_needs_work(path)
         return path in self.ai_index and self.current_explanation(path) is None
 
+    def flow_needs_work(self, path: str) -> bool:
+        """Automation/Skript: noch kein Ablauf, oder Schritte wurden geändert bzw. sind neu und keiner Gruppe zugeordnet."""
+        infos = self.step_infos.get(path)
+        if not infos:
+            return False
+        flow = self.step_notes.flows.get(path)
+        if not flow or not flow.get("intent"):
+            return True
+        views, loose = step_resolve(infos, flow)
+        return bool(loose) or len(views) < len(flow.get("groups", [])) or any(v.status != STEP_OK for v in views)
+
     def pending_explanations(self) -> list[tuple[str, str]]:
-        return [(p, i.title) for p, (i, _) in self.ai_index.items() if self.needs_explanation(p)]
+        """Seiten, die KI-Arbeit brauchen: Automationen/Skripte ohne gültigen Ablauf, dazu „Das große Ganze“."""
+        items = [*self.flow_index.items(), *((p, i) for p, (i, _) in self.ai_index.items())]
+        return [(p, i.title) for p, i in items if self.needs_explanation(p)]
 
     async def async_save_explanation(self, path: str, text: str, model: str) -> None:
         """Von einem MCP-Client gelieferte Erklärung speichern (Geheimnisse werden trotzdem entfernt)."""
         entry = self.ai_index.get(path)
         if entry is None:
-            raise HomeAssistantError(f"Unknown automation/script page: {path}")
+            if path in self.flow_index or path in self.step_infos:
+                raise HomeAssistantError(f"{path} is an automation/script: use get_steps and save_flow (intent and groups) instead")
+            raise HomeAssistantError(f"No AI explanation possible for this page: {path}")
         clean_model = " ".join(model.split())[:60] or "MCP"
         self.ai_cache.set(path, entry[1], Redactor(self._secrets).redact(text), clean_model, dt_util.now().strftime("%Y-%m-%d"))
         await self.ai_cache.async_save()
@@ -643,41 +661,61 @@ class WikiManager:
     def _start_ai_fill(self, inputs: list[Any], secrets: set[str]) -> None:
         now = dt_util.utcnow().timestamp()
         self._secrets = secrets
-        self.ai_index = {i.path: (i, content_hash(i, self.language, self.ai)) for i in inputs}
+        # Ein KI-Ergebnis pro Seite: Automationen/Skripte bekommen einen Ablauf (Absicht und Gruppen, StepNotes),
+        # „Das große Ganze“ einen Text (AiCache).
+        self.ai_index = {i.path: (i, content_hash(i, self.language, self.ai)) for i in inputs if i.kind == "overview"}
+        self.flow_index = {i.path: i for i in inputs if i.kind != "overview"}
         # Kein Aufräumen des Caches: ein unvollständiger Snapshot (z. B. beim Start) darf Erklärungen nie löschen.
-        missing = []
-        for item in inputs:
-            digest = content_hash(item, self.language, self.ai)
-            if self.ai_cache.get(item.path, digest) or self.ai_cache.failed_recently(item.path, digest, now):
-                continue
-            missing.append((item, digest))
+        missing: list[tuple[Any, str]] = []
+        for path, (item, digest) in self.ai_index.items():
+            if not self.ai_cache.get(path, digest) and not self.ai_cache.failed_recently(path, digest, now):
+                missing.append((item, digest))
+        for path, item in self.flow_index.items():
+            digest = self._flow_digest(path)
+            if self.flow_needs_work(path) and not self.ai_cache.failed_recently(path, digest, now):
+                missing.append((item, digest))
         self.ai_pending = len(missing)
         if self.ai.pull:
             return  # MCP: der Client des Nutzers holt sich die Seiten selbst
         if missing and (self._ai_task is None or self._ai_task.done()):
             self._ai_task = self.hass.async_create_background_task(self._ai_fill(missing, secrets), f"{DOMAIN}_ai_fill")
 
+    def _flow_digest(self, path: str) -> str:
+        """Kennung des aktuellen Schrittstands, damit ein Fehlschlag nur für genau diesen Stand gemerkt wird."""
+        return "flow:" + ",".join(i.fp for i in self.step_infos.get(path, []))
+
     async def _ai_fill(self, missing: list[tuple[Any, str]], secrets: set[str]) -> None:
         redactor = Redactor(secrets)
         semaphore = asyncio.Semaphore(2)
         generated = 0
+        today = dt_util.now().strftime("%Y-%m-%d")
 
         async def one(item: Any, digest: str) -> None:
             nonlocal generated
             async with semaphore:
                 try:
-                    prompt = build_prompt(item, self.language, redactor)
-                    text = await async_complete_ai_task(self.hass, self.ai, self.language, prompt, item.kind)
-                except AiError as err:
+                    if item.kind == "overview":
+                        prompt = build_prompt(item, self.language, redactor)
+                        text = await async_complete_ai_task(self.hass, self.ai, self.language, prompt, item.kind)
+                        self.ai_cache.set(item.path, digest, redactor.redact(text), self.ai.model, today)
+                    else:
+                        infos = self.step_infos.get(item.path, [])
+                        prompt = build_flow_prompt(item, [(i.n, i.local) for i in infos], self.language, redactor)
+                        answer = await async_complete_ai_task(self.hass, self.ai, self.language, prompt, "flow")
+                        intent, groups = parse_flow(answer, len(infos))
+                        redact = redactor.redact
+                        self.step_notes.put(item.path, infos, redact(intent), [(redact(t), redact(x), n) for t, x, n in groups],
+                                            self.ai.model, today)
+                except (AiError, ValueError) as err:
                     _LOGGER.warning("KI-Erklärung für %s fehlgeschlagen (%s), der lokale Text bleibt", item.path, type(err).__name__)
                     self.ai_cache.set_failed(item.path, digest, dt_util.utcnow().timestamp() + 3600)
                     return
-                self.ai_cache.set(item.path, digest, redactor.redact(text), self.ai.model, dt_util.now().strftime("%Y-%m-%d"))
                 generated += 1
 
         batch = missing[: max(1, self.ai.max_per_run)]
         await asyncio.gather(*(one(i, d) for i, d in batch))
         await self.ai_cache.async_save()
+        await self.step_notes.async_save()
         if generated:
             self.schedule()  # Seiten mit den neuen KI-Texten neu schreiben (und ggf. nächste Runde)
 

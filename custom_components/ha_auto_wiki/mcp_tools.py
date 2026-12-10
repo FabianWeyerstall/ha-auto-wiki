@@ -16,7 +16,7 @@ from homeassistant.helpers import llm
 from homeassistant.util.json import JsonObjectType
 
 from .access import admin_only
-from .ai import OVERVIEW_PROMPT, SYSTEM_PROMPT
+from .ai import OVERVIEW_PROMPT
 from .const import DOMAIN
 from .manager import WikiManager, get_manager
 
@@ -64,7 +64,7 @@ class SearchTool(llm.Tool):
 
 class GetPageTool(llm.Tool):
     name = "wiki_get_page"
-    description = "Read one wiki page (locally generated, secrets already removed) and its current AI explanation, if any."
+    description = "Read one wiki page (locally generated, secrets already removed). needs_explanation tells whether it still needs AI work."
     parameters = vol.Schema({vol.Required("path"): str})
 
     async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
@@ -85,7 +85,11 @@ class GetPageTool(llm.Tool):
 
 class PendingTool(llm.Tool):
     name = "wiki_pending_explanations"
-    description = "List automations and scripts that have no current AI explanation yet (new or changed since the last one)."
+    description = (
+        "List pages that need AI work: automations and scripts without a current summary (new, changed, or steps not in any group; "
+        "fix them with wiki_get_steps and wiki_save_flow) and the page overview/big-picture.md if it has no current text "
+        "(fix it with wiki_save_explanation)."
+    )
     parameters = vol.Schema({vol.Optional("limit", default=10): vol.All(int, vol.Range(min=1, max=50))})
 
     async def async_call(self, hass: Any, tool_input: llm.ToolInput, llm_context: llm.LLMContext) -> JsonObjectType:
@@ -98,8 +102,9 @@ class PendingTool(llm.Tool):
 class ChangesTool(llm.Tool):
     name = "wiki_changes"
     description = (
-        "What changed in the wiki and what needs work? Returns (1) pending: automations and scripts with no current AI explanation "
-        "(new or changed; only if AI explanations are switched on), at most `limit` per call, and (2) recent_changes: pages that were "
+        "What changed in the wiki and what needs work? Returns (1) pending: automations and scripts without a current summary "
+        "(use wiki_get_steps and wiki_save_flow) and the overview page if it needs a text (use wiki_save_explanation); "
+        "only if AI explanations are switched on, at most `limit` per call, and (2) recent_changes: pages that were "
         "added, changed or removed lately (newest first), including dashboards, projects and areas. Stored explanations and notes are "
         "permanent and survive restarts; only pages in `pending` need new work. Call again after saving to get the next batch."
     )
@@ -125,8 +130,8 @@ class ChangesTool(llm.Tool):
 class SaveExplanationTool(llm.Tool):
     name = "wiki_save_explanation"
     description = (
-        "Save a short plain-language explanation for one automation or script page. "
-        "It is shown on that page, clearly marked as AI-generated. Do not include secrets."
+        "Save the plain-language introduction for the page overview/big-picture.md, clearly marked as AI-generated. "
+        "Automations and scripts get their summary with wiki_save_flow instead. Do not include secrets."
     )
     parameters = vol.Schema({
         vol.Required("path"): str,
@@ -284,10 +289,10 @@ class WikiLLMApi(llm.API):
     async def async_get_api_instance(self, llm_context: llm.LLMContext) -> llm.APIInstance:
         language = "de" if (llm_context.language or "").startswith("de") else "en"
         prompt = (
-            "Tools for the Auto Wiki of this Home Assistant installation. Workflow: call wiki_changes (or wiki_pending_explanations), "
-            "read each page with wiki_get_page, write an explanation and store it with wiki_save_explanation. "
-            f"Style guide for explanations: {SYSTEM_PROMPT[language]} "
-            f"For the page overview/big-picture.md (kind overview) write instead: {OVERVIEW_PROMPT[language]}"
+            "Tools for the Auto Wiki of this Home Assistant installation. Workflow: call wiki_changes (or wiki_pending_explanations). "
+            "For each pending automation or script call wiki_get_steps, then store intent and groups with wiki_save_flow. "
+            "For the page overview/big-picture.md read it with wiki_get_page and store a text with wiki_save_explanation: "
+            f"{OVERVIEW_PROMPT[language]}"
         )
         return llm.APIInstance(api=self, api_prompt=prompt, llm_context=llm_context,
                                tools=[SearchTool(), GetPageTool(), PendingTool(), ChangesTool(), SaveExplanationTool(), GetStepsTool(), SaveFlowTool(), SaveNoteTool(), CreatePageTool(), UpdatePageTool(), ProjectLogTool(), DeletePageTool()])
