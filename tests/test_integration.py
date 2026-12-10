@@ -16,7 +16,8 @@ from homeassistant.helpers import entity_registry as er, label_registry as lr
 from homeassistant.setup import async_setup_component
 from homeassistant.util import dt as dt_util
 
-from custom_components.ha_auto_wiki import collector, ws_get_data
+from custom_components.ha_auto_wiki import collector
+from custom_components.ha_auto_wiki.websocket import ws_get_data
 from custom_components.ha_auto_wiki.const import DOMAIN
 
 from .mock_data import bbq_dashboard
@@ -135,7 +136,7 @@ async def test_events_are_debounced(ha: HomeAssistant):
     async_fire_time_changed(ha, dt_util.utcnow() + timedelta(seconds=11))
     await ha.async_block_till_done()
 
-    with patch("custom_components.ha_auto_wiki.async_collect", side_effect=counting):
+    with patch("custom_components.ha_auto_wiki.manager.async_collect", side_effect=counting):
         for _ in range(5):
             ha.bus.async_fire("automation_reloaded")
             ha.bus.async_fire("entity_registry_updated", {"action": "update", "entity_id": "sensor.x"})
@@ -166,7 +167,7 @@ async def test_config_flow(hass: HomeAssistant):
 async def test_set_label_writes_to_registry_and_listed_as_unlabeled(ha: HomeAssistant, tmp_path: Path):
     from homeassistant.exceptions import HomeAssistantError
 
-    from custom_components.ha_auto_wiki import ws_set_label
+    from custom_components.ha_auto_wiki.websocket import ws_set_label
 
     await _setup_entry(ha)
     await ha.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
@@ -201,3 +202,17 @@ async def test_set_label_writes_to_registry_and_listed_as_unlabeled(ha: HomeAssi
         await ha.services.async_call(DOMAIN, "set_label", {"entity_id": "automation.garage_per_webhook", "label": "Gibtsnicht"}, blocking=True)
     with pytest.raises(HomeAssistantError):
         await ha.services.async_call(DOMAIN, "set_label", {"entity_id": "light.x", "label": "BBQ"}, blocking=True)
+
+
+def test_warns_when_internal_api_changed(hass, caplog):
+    """Liefert HA keine raw_config mehr, steht ein klarer Hinweis im Log statt eines still leeren Wikis."""
+    from types import SimpleNamespace
+    from unittest.mock import patch as _patch
+
+    from homeassistant.helpers import entity_registry as er, label_registry as lr
+
+    fake = SimpleNamespace(entities=[SimpleNamespace(entity_id="automation.a"), SimpleNamespace(entity_id="automation.b")])
+    with _patch.object(collector, "_component", return_value=fake):
+        items = collector._collect_scriptlike(hass, "automation", er.async_get(hass), lr.async_get(hass), lambda _a: None)
+    assert items == []
+    assert "raw_config" in caplog.text

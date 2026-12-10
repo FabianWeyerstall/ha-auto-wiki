@@ -330,6 +330,11 @@ Neue Layouts werden zuerst als Vorabversion (Testzweig `beta/<Name>`, Tag `v<Ver
 
 | Datei | Aufgabe |
 |---|---|
+| `__init__.py` | Einrichten und Entfernen der Integration, Panel anmelden |
+| `manager.py` | `WikiManager`: baut das Wiki neu, hält den gespeicherten Zustand (`PERSISTED_STATE`), KI, Notizen, eigene Seiten, Kopie |
+| `services.py` | Dienste `ha_auto_wiki.*` |
+| `websocket.py` | Befehle für das Panel |
+| `mcp_tools.py` | Werkzeuge für KI-Clients (MCP), dieselben auch als Dienste |
 | `collector.py` | Liest Registries, geladene Automationen/Skripte (`raw_config`) und Lovelace-Dashboards in ein HA-unabhängiges `Snapshot` |
 | `explain.py` | Klartext für Auslöser, Bedingungen und Aktionen (alte und neue Syntax) |
 | `quirks.py` | Eigenheiten-Scanner und Entitäts-Extraktion (inkl. Templates) |
