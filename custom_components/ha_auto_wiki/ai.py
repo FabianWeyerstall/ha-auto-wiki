@@ -4,7 +4,10 @@ Der lokal erzeugte Text bleibt immer die Basis. Die KI ergänzt pro Automation/S
 einen Abschnitt, der klar als „KI-generiert“ gekennzeichnet ist. Ergebnisse werden pro
 Seite zwischengespeichert und nur bei geänderter Konfiguration neu erzeugt.
 
-Datenschutz: An den Anbieter gehen nur der Name, die (geschwärzte) Konfiguration und der
+Zwei Wege: MCP (der KI-Client des Nutzers holt sich die Seiten selbst, Auto Wiki sendet
+nichts) oder AI Task (eine in Home Assistant eingerichtete KI, ohne eigenen Schlüssel im Wiki).
+
+Datenschutz: An die KI gehen nur der Name, die (geschwärzte) Konfiguration und der
 lokal erzeugte Text. Werte aus secrets.yaml, Webhook-IDs, Passwörter und Tokens werden
 vorher entfernt (siehe :class:`storage.Redactor`).
 """
@@ -16,8 +19,6 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
-import aiohttp
-
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.storage import Store
 
@@ -28,19 +29,15 @@ CACHE_VERSION = 1
 
 _LOGGER = logging.getLogger(__name__)
 
-PROVIDER_ANTHROPIC = "anthropic"
-PROVIDER_OPENAI = "openai_compatible"
 PROVIDER_MCP = "mcp"  # Pull: der MCP-Client des Nutzers holt Seiten und speichert Erklärungen
 PROVIDER_AI_TASK = "ai_task"  # eine in Home Assistant eingerichtete KI
-PROVIDERS = (PROVIDER_MCP, PROVIDER_AI_TASK, PROVIDER_ANTHROPIC, PROVIDER_OPENAI)
-DEFAULT_MODEL = {PROVIDER_ANTHROPIC: "claude-haiku-5-5", PROVIDER_OPENAI: "llama3.1", PROVIDER_MCP: "MCP", PROVIDER_AI_TASK: "AI Task"}
-DEFAULT_BASE_URL = {PROVIDER_ANTHROPIC: "https://api.anthropic.com", PROVIDER_OPENAI: "http://localhost:11434/v1", PROVIDER_MCP: "", PROVIDER_AI_TASK: ""}
-ANTHROPIC_VERSION = "2023-06-01"
+PROVIDERS = (PROVIDER_MCP, PROVIDER_AI_TASK)
+# Bis 0.11 gab es auch direkte Anbieter; deren Einstellungen entfernt die Migration in __init__.py.
+REMOVED_PROVIDERS = ("anthropic", "openai_compatible")
+MODEL_LABEL = {PROVIDER_MCP: "MCP", PROVIDER_AI_TASK: "AI Task"}
 PROMPT_VERSION = 2
 MAX_YAML_CHARS = 6000
 MAX_LOCAL_CHARS = 3500
-MAX_OUTPUT_TOKENS = 700
-REQUEST_TIMEOUT = 90
 RETRY_AFTER_SECONDS = 3600
 DEFAULT_MAX_PER_RUN = 25
 
@@ -67,38 +64,30 @@ SYSTEM_PROMPT = {
 @dataclass
 class AiSettings:
     enabled: bool = False
-    provider: str = PROVIDER_ANTHROPIC
-    api_key: str = ""
-    model: str = ""
-    base_url: str = ""
+    provider: str = PROVIDER_MCP
     max_per_run: int = DEFAULT_MAX_PER_RUN
     ai_task_entity: str = ""
 
     @classmethod
     def from_options(cls, opts: dict[str, Any]) -> AiSettings:
-        provider = opts.get("ai_provider") or PROVIDER_ANTHROPIC
+        provider = opts.get("ai_provider") or PROVIDER_MCP
         if provider not in PROVIDERS:
-            provider = PROVIDER_ANTHROPIC
+            provider = PROVIDER_MCP
         return cls(
             enabled=bool(opts.get("ai_enabled", False)),
             provider=provider,
-            api_key=str(opts.get("ai_api_key") or "").strip(),
-            model=str(opts.get("ai_model") or "").strip() or DEFAULT_MODEL[provider],
-            base_url=str(opts.get("ai_base_url") or "").strip().rstrip("/") or DEFAULT_BASE_URL[provider],
             max_per_run=int(opts.get("ai_max_per_run") or DEFAULT_MAX_PER_RUN),
             ai_task_entity=str(opts.get("ai_task_entity") or "").strip(),
         )
 
     @property
+    def model(self) -> str:
+        """Bezeichnung in der Kennzeichnung „KI-generiert (…)“."""
+        return MODEL_LABEL[self.provider]
+
+    @property
     def usable(self) -> bool:
-        """Nur mit vollständigen Zugangsdaten wird je eine Anfrage gestellt."""
-        if not self.enabled:
-            return False
-        if self.provider == PROVIDER_ANTHROPIC:
-            return bool(self.api_key)
-        if self.provider == PROVIDER_OPENAI:
-            return bool(self.base_url)
-        return True
+        return self.enabled
 
     @property
     def pull(self) -> bool:
@@ -166,44 +155,6 @@ def content_hash(item: AiInput, language: str, settings: AiSettings) -> str:
 
 class AiError(Exception):
     """Anfrage an den Anbieter fehlgeschlagen."""
-
-
-async def async_complete(session: aiohttp.ClientSession, settings: AiSettings, language: str, prompt: str, kind: str = "") -> str:
-    system = system_prompt(kind, language)
-    timeout = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
-    try:
-        if settings.provider == PROVIDER_ANTHROPIC:
-            url = f"{settings.base_url}/v1/messages"
-            headers = {"x-api-key": settings.api_key, "anthropic-version": ANTHROPIC_VERSION, "content-type": "application/json"}
-            body = {"model": settings.model, "max_tokens": MAX_OUTPUT_TOKENS, "system": system, "messages": [{"role": "user", "content": prompt}]}
-        else:
-            url = f"{settings.base_url}/chat/completions"
-            headers = {"content-type": "application/json"}
-            if settings.api_key:
-                headers["authorization"] = f"Bearer {settings.api_key}"
-            body = {
-                "model": settings.model,
-                "temperature": 0.2,
-                "max_tokens": MAX_OUTPUT_TOKENS,
-                "messages": [{"role": "system", "content": system}, {"role": "user", "content": prompt}],
-            }
-        async with session.post(url, json=body, headers=headers, timeout=timeout) as resp:
-            if resp.status >= 400:
-                raise AiError(f"HTTP {resp.status}")
-            data = await resp.json(content_type=None)
-    except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-        raise AiError(type(err).__name__) from err  # keine Details: könnten Schlüssel/URLs enthalten
-    try:
-        if settings.provider == PROVIDER_ANTHROPIC:
-            text = "".join(block.get("text", "") for block in data["content"] if block.get("type") == "text")
-        else:
-            text = data["choices"][0]["message"]["content"]
-    except (KeyError, IndexError, TypeError, AttributeError) as err:
-        raise AiError("unexpected response") from err
-    text = (text or "").strip()
-    if not text:
-        raise AiError("empty response")
-    return text
 
 
 class AiCache:

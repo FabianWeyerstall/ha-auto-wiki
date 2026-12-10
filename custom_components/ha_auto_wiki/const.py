@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 DOMAIN = "ha_auto_wiki"
-VERSION = "0.11.5"  # muss mit manifest.json und CHANGELOG.md übereinstimmen (siehe tests/test_version.py)
+VERSION = "0.12.0"  # muss mit manifest.json und CHANGELOG.md übereinstimmen (siehe tests/test_version.py)
 
 CONF_OUTPUT_DIR = "output_dir"
 CONF_LANGUAGE = "language"
@@ -15,9 +15,6 @@ ORPHAN_KEEP_DAYS = 30
 CONF_READ_SECRETS = "read_secrets"
 CONF_AI_ENABLED = "ai_enabled"
 CONF_AI_PROVIDER = "ai_provider"
-CONF_AI_API_KEY = "ai_api_key"
-CONF_AI_MODEL = "ai_model"
-CONF_AI_BASE_URL = "ai_base_url"
 CONF_AI_MAX = "ai_max_per_run"
 CONF_AI_TASK_ENTITY = "ai_task_entity"
 

@@ -141,13 +141,10 @@ def test_sections_can_be_hidden_and_link_lists_become_chips_and_tiles():
     assert d["hid"] and d["chips"] == 1 and d["tiles"] == 2 and d["plain"]
 
 
-def test_section_order_helpers_and_per_kind_prefs():
-    out = _node(r'''
-      const prefs={hidden:["a"],kinds:{automation:{hidden:["b"],order:["c"]}},groups:{},last:""};
-      console.log(JSON.stringify([m.applyOrder(["a","b","c"],["c","x"]),m.moveSection(["a","b","c"],"c",-1),m.moveSection(["a","b"],"a",-1),
-        m.moveBefore(["a","b","c"],"c","a"),
-        m.decoratePage('<h1>T</h1><h2>Eins</h2><p>1</p><h2>Zwei</h2><p>2</p>',{meta:{}},(k)=>k,[],["zwei"]).match(/data-sec="([^"]+)"/g)]))''')
-    assert json.loads(out) == [["c", "a", "b"], ["a", "c", "b"], ["a", "b"], ["c", "a", "b"], ['data-sec="zwei"', 'data-sec="eins"']]
+def test_sections_keep_page_order():
+    out = _node(r'''console.log(JSON.stringify(
+        m.decoratePage('<h1>T</h1><h2>Eins</h2><p>1</p><h2>Zwei</h2><p>2</p>',{meta:{}},(k)=>k).match(/data-sec="([^"]+)"/g)))''')
+    assert json.loads(out) == ['data-sec="eins"', 'data-sec="zwei"']
 
 
 def test_preview_renders_markdown_and_wikilinks():
@@ -172,10 +169,10 @@ def test_format_toolbar_applies_markdown():
 
 
 def test_simple_mode_hides_technical_sections():
-    out = _node(r'''console.log(JSON.stringify([m.effectiveHidden(["notizen"], true, ["x"]), m.effectiveHidden(["notizen"], false, ["x"])]))''')
+    out = _node(r'''console.log(JSON.stringify([m.effectiveHidden(true, ["x"]), m.effectiveHidden(false, ["x"])]))''')
     simple, full = json.loads(out)
-    assert "technische-details" in simple and "eigenheiten" in simple and "notizen" in simple and "x" in simple
-    assert full == ["notizen"]
+    assert "technische-details" in simple and "eigenheiten" in simple and "x" in simple and "notizen" not in simple
+    assert full == []
 
 
 def test_confidence_dots_are_css_shapes_not_text():

@@ -105,7 +105,7 @@ Die KI erklärt das **Warum** („Der Grill soll sich selbst überwachen …“)
 | Verständlich ohne Vorwissen | nein (YAML) | ja, Satz für Satz | ja, zusätzlich mit Sinn und Hintergrund |
 | Aktuell nach Änderungen | – | automatisch | wird bei Änderung neu erklärt |
 | Kann sich irren | – | nein, regelbasiert, aber nüchtern | ja, deshalb gekennzeichnet |
-| Daten verlassen das Haus | – | nie | nur bei Cloud-Anbietern, vorher geschwärzt |
+| Daten verlassen das Haus | – | nie | mit MCP nie von Auto Wiki aus; mit AI Task nur, wenn die HA-KI in der Cloud läuft, vorher geschwärzt |
 
 ## Was drin ist
 
@@ -196,17 +196,16 @@ Verschwindet eine Automation, ein Skript oder ein Dashboard, aber die Seite enth
 
 Der lokale, regelbasierte Text ist immer die Basis. Zusätzlich kann eine KI pro Automation/Skript einen kurzen Abschnitt **„KI-Erklärung“** ergänzen („Idee“ und „Gut zu wissen“). Aktivieren: Integration → Konfigurieren → „KI-Erklärungen ergänzen“.
 
-- **Anbieter (vier Wege, ohne eigenen Schlüssel geht es über MCP oder die HA-KI):**
+- **Zwei Wege, beide ohne eigenen API-Schlüssel im Wiki:**
   - **MCP (Standard bei Aktivierung):** Auto Wiki sendet selbst nichts, dein KI-Assistent holt sich die Seiten und speichert seine Texte (gekennzeichnet, nochmals von Geheimnissen bereinigt, 10 bis 4000 Zeichen). Es gibt zwei Wege, je nachdem, wie dein Assistent angebunden ist:
     - **A: HAs „Model Context Protocol Server“** (Integration `mcp_server`): dort zusätzlich die LLM-API **„Auto Wiki“** auswählen. Werkzeuge: `wiki_changes`, `wiki_pending_explanations`, `wiki_get_page`, `wiki_search`, `wiki_save_explanation`, `wiki_get_steps`, `wiki_save_flow` (alle weiteren siehe „Mit Claude arbeiten“).
     - **B: ha-mcp-Add-on oder jeder andere MCP-Server, der HA-Dienste aufrufen kann:** nichts weiter einzurichten. Auto Wiki bietet dieselben Funktionen als Dienste an: `ha_auto_wiki.changes` (was ist neu oder offen), `ha_auto_wiki.pending_explanations`, `ha_auto_wiki.get_page` (`path`), `ha_auto_wiki.search` (`query`, optional `kind`), `ha_auto_wiki.get_steps` (`path`), alle mit Antwort, und `ha_auto_wiki.save_explanation` (`path`, `text`, optional `model`; ohne Angabe steht „KI-generiert (über MCP, Datum)“), außerdem `ha_auto_wiki.save_flow` (Absicht und Gruppen, siehe oben). `pending_explanations` und `save_explanation` melden einen Fehler mit Hinweis, wenn die KI-Erklärung ausgeschaltet ist.
     - **Beispiel-Prompt:** „Rufe den Home-Assistant-Dienst `ha_auto_wiki.pending_explanations` auf. Lies jede offene Seite mit `ha_auto_wiki.get_page`, schreibe auf Deutsch für Einsteiger zwei kurze Absätze („Idee:“ und „Gut zu wissen:“, höchstens 120 Wörter, keine Passwörter oder Webhook-IDs) und speichere sie mit `ha_auto_wiki.save_explanation`.“ (Bei Weg A: dieselben Schritte mit den Werkzeugen `wiki_*`.)
-  - **Home-Assistant-KI (AI Task):** nutzt die in HA eingerichtete KI (optional eine bestimmte AI-Task-Entität).
-  - **Anthropic** (Claude, eigener API-Schlüssel, Standardmodell `claude-haiku-5-5`) oder ein lokales, OpenAI-kompatibles Modell wie Ollama (`http://localhost:11434/v1`, kein Schlüssel nötig, die Daten verlassen dein Netzwerk nicht).
-- **Datenschutz:** Gesendet werden Name, Beschreibung, Konfiguration (YAML) und der lokale Text der einen Seite. Vorher werden Werte aus `secrets.yaml`, Passwörter, Tokens, API-Schlüssel und Webhook-IDs entfernt. Bei Anthropic verlassen die übrigen Inhalte (Entitätsnamen, Aktionen) dein Haus, bei einem lokalen Modell nicht.
+  - **Home-Assistant-KI (AI Task):** nutzt die in HA eingerichtete KI (optional eine bestimmte AI-Task-Entität). Welcher Anbieter dahinter steckt (Cloud oder lokal, z. B. Ollama), stellst du in Home Assistant ein.
+- **Datenschutz:** Gesendet werden Name, Beschreibung, Konfiguration (YAML) und der lokale Text der einen Seite. Vorher werden Werte aus `secrets.yaml`, Passwörter, Tokens, API-Schlüssel und Webhook-IDs entfernt. Gesendet wird nur beim Weg AI Task, an die KI, die du in Home Assistant eingerichtet hast. Ob die Daten dabei dein Haus verlassen, hängt von dieser KI ab.
 - **Zwischenspeicher:** Ergebnisse liegen pro Seite im Cache (`.storage/ha_auto_wiki_ai`) und werden nur neu erzeugt, wenn sich Konfiguration, Sprache oder Modell ändern. Pro Lauf werden höchstens so viele neue Erklärungen angefragt, wie eingestellt (Standard 25), damit die erste Runde bei vielen Automationen nicht ausufert.
-- **Kennzeichnung:** Jeder KI-Abschnitt ist als „🤖 KI-generiert (Modell, Datum)“ markiert und kann Fehler enthalten. Fällt die KI aus (Netzwerk, Schlüssel, Limit), bleibt die Seite unverändert lokal; fehlgeschlagene Seiten werden erst nach einer Stunde erneut versucht.
-- Der API-Schlüssel liegt wie bei allen HA-Integrationen unverschlüsselt in `.storage/core.config_entries`.
+- **Kennzeichnung:** Jeder KI-Abschnitt ist als „🤖 KI-generiert (Modell, Datum)“ markiert und kann Fehler enthalten. Fällt die KI aus (Netzwerk, Limit), bleibt die Seite unverändert lokal; fehlgeschlagene Seiten werden erst nach einer Stunde erneut versucht.
+- Bis Version 0.11 gab es zusätzlich die direkten Anbieter Anthropic und OpenAI-kompatibel. Beim Update wird ein dort gespeicherter API-Schlüssel aus der Konfiguration gelöscht und der Weg auf MCP umgestellt. Wer weiter automatisch erklären lassen will, wählt „Home-Assistant-KI (AI Task)“.
 
 ## Sicherung und Verlauf
 
