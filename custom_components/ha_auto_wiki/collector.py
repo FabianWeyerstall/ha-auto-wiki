@@ -144,14 +144,22 @@ def _collect_scriptlike(hass, kind, ent_reg, label_reg, area_name) -> list[Scrip
     if component is None:
         return []
     items: list[ScriptLike] = []
+    without_config = 0
     for entity in component.entities:
         raw = getattr(entity, "raw_config", None)
         if not isinstance(raw, dict):
+            without_config += 1
             continue
         try:
             items.append(_to_item(hass, kind, entity, raw, ent_reg, label_reg, area_name))
         except Exception:  # noqa: BLE001
             _LOGGER.warning("%s übersprungen", entity.entity_id)
+    if without_config and not items:
+        # raw_config ist keine offizielle Schnittstelle: Fehlt sie bei allen, hat sich vermutlich Home Assistant geändert.
+        _LOGGER.warning(
+            "Auto Wiki konnte keine der %s %s lesen (raw_config fehlt). Vermutlich hat ein Home-Assistant-Update "
+            "die interne Schnittstelle geändert; bitte ein Issue melden.", without_config, kind,
+        )
     items.sort(key=lambda i: (i.alias or i.key).lower())
     return items
 
@@ -181,8 +189,12 @@ async def _collect_dashboards(hass: HomeAssistant, language: str) -> list[Dashbo
     dashboards = getattr(data, "dashboards", None)
     if dashboards is None and isinstance(data, dict):
         dashboards = data.get("dashboards")
+    if dashboards is None:
+        # hass.data["lovelace"] ist keine offizielle Schnittstelle (siehe _collect_scriptlike).
+        _LOGGER.warning("Auto Wiki konnte die Dashboards nicht lesen. Vermutlich hat ein Home-Assistant-Update die interne Schnittstelle geändert.")
+        return []
     result: list[Dashboard] = []
-    for url_path, dash in (dashboards or {}).items():
+    for url_path, dash in dashboards.items():
         try:
             config = await dash.async_load(False)
         except Exception as err:  # noqa: BLE001  (z. B. auto-generiertes Dashboard)

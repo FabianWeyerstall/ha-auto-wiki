@@ -7,7 +7,7 @@ Es wird nichts nach außen gesendet: Der Client holt sich die Seiten selbst.
 
 from __future__ import annotations
 
-from typing import Any, TYPE_CHECKING
+from typing import Any
 
 import voluptuous as vol
 
@@ -18,9 +18,8 @@ from homeassistant.util.json import JsonObjectType
 from .access import admin_only
 from .ai import OVERVIEW_PROMPT, SYSTEM_PROMPT
 from .const import DOMAIN
+from .manager import WikiManager, get_manager
 
-if TYPE_CHECKING:
-    from . import WikiManager
 
 API_ID = DOMAIN
 MAX_PAGE_CHARS = 12000
@@ -29,11 +28,7 @@ DEFAULT_MCP_MODEL = "über MCP"
 
 
 def _manager(hass: Any) -> WikiManager:
-    managers = list(hass.data.get(DOMAIN, {}).values())
-    managers = [m for m in managers if hasattr(m, "pages")]
-    if not managers:
-        raise HomeAssistantError("Auto Wiki is not set up")
-    return managers[0]
+    return get_manager(hass)
 
 
 def _ai_manager(hass: Any) -> WikiManager:

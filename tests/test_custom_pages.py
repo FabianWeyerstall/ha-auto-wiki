@@ -10,7 +10,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.ha_auto_wiki import ws_page_create, ws_page_delete, ws_page_update
+from custom_components.ha_auto_wiki.websocket import ws_page_create, ws_page_delete, ws_page_update
 from custom_components.ha_auto_wiki.const import DOMAIN
 from custom_components.ha_auto_wiki.custom_pages import CustomPageError, parse, slugify, unique_path
 

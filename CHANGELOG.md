@@ -3,6 +3,18 @@
 Versionierung: `0.MINOR.PATCH`. Kleine Verbesserungen erhöhen die letzte Zahl (0.2.1, 0.2.2 …), größere Schritte die mittlere (0.3.0).
 Versioning: `0.MINOR.PATCH`. Small improvements bump the last number (0.2.1, 0.2.2 …), bigger steps the middle one (0.3.0).
 
+## 0.11.5
+
+**Deutsch**
+- Fehler behoben: Das Datum, an dem eine Seite verwaist ist, wurde nicht gespeichert. Nach jedem Neustart begann die 30-Tage-Frist für „Verwaiste Seiten automatisch löschen“ von vorn.
+- Neuer Hinweis im Log, wenn Auto Wiki keine Automationen, Skripte oder Dashboards lesen kann, weil ein Home-Assistant-Update eine interne Schnittstelle geändert hat. Vorher blieb das Wiki dann still leer.
+- Code aufgeteilt: `__init__.py` (über 1.000 Zeilen) in `manager.py`, `services.py` und `websocket.py`. Die eine Auto-Wiki-Instanz wird an einer Stelle gesucht statt zwölfmal kopiert. Der gespeicherte Zustand ist in `PERSISTED_STATE` beschrieben.
+
+**English**
+- Fixed: the date a page became orphaned was not stored. After every restart the 30-day period for "delete orphaned pages automatically" started over.
+- New log message when Auto Wiki cannot read automations, scripts or dashboards because a Home Assistant update changed an internal interface. Previously the wiki then stayed silently empty.
+- Code split: `__init__.py` (over 1,000 lines) into `manager.py`, `services.py` and `websocket.py`. The single Auto Wiki instance is looked up in one place instead of twelve copies. The stored state is described in `PERSISTED_STATE`.
+
 ## 0.11.4
 
 Aufräumen ohne sichtbare Änderung im Wiki (alle Seiten werden Zeichen für Zeichen gleich erzeugt).

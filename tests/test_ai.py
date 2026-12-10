@@ -263,7 +263,7 @@ async def test_mcp_tools_roundtrip(hass: HomeAssistant, tmp_path: Path, aioclien
 
 
 async def test_ai_task_provider(hass: HomeAssistant, tmp_path: Path, aioclient_mock):
-    with patch("custom_components.ha_auto_wiki.async_complete_ai_task", return_value="**Idee:** Von der HA-KI.") as mocked:
+    with patch("custom_components.ha_auto_wiki.manager.async_complete_ai_task", return_value="**Idee:** Von der HA-KI.") as mocked:
         await _setup(hass, tmp_path, ai_enabled=True, ai_provider="ai_task")
         await hass.services.async_call(DOMAIN, "rebuild_now", {}, blocking=True)
         await _settle(hass)

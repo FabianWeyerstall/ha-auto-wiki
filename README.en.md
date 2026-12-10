@@ -330,6 +330,11 @@ New layouts are provided as a pre-release first (test branch `beta/<name>`, tag 
 
 | File | Purpose |
 |---|---|
+| `__init__.py` | Setting up and removing the integration, registering the panel |
+| `manager.py` | `WikiManager`: rebuilds the wiki, holds the stored state (`PERSISTED_STATE`), AI, notes, own pages, copy |
+| `services.py` | Services `ha_auto_wiki.*` |
+| `websocket.py` | Commands for the panel |
+| `mcp_tools.py` | Tools for AI clients (MCP), also offered as services |
 | `collector.py` | Reads registries, loaded automations/scripts (`raw_config`) and Lovelace dashboards into an HA-independent `Snapshot` |
 | `explain.py` | Plain text for triggers, conditions and actions (old and new syntax) |
 | `quirks.py` | Quirk scanner and entity extraction (including templates) |

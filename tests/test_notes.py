@@ -10,7 +10,7 @@ import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from custom_components.ha_auto_wiki import ws_get_data, ws_save_note
+from custom_components.ha_auto_wiki.websocket import ws_get_data, ws_save_note
 from custom_components.ha_auto_wiki.const import DOMAIN, GENERATED_MARKER
 from custom_components.ha_auto_wiki.i18n import TEXTS
 from custom_components.ha_auto_wiki.storage import NoteError, save_note_file, set_section
@@ -29,7 +29,7 @@ def _page(tmp_path: Path, name: str = "a.md", foreign: bool = False) -> Path:
 
 
 def test_set_section_replaces_and_restores_placeholder():
-    text = f"# A\n\n## Notizen\n\nalt\n"
+    text = "# A\n\n## Notizen\n\nalt\n"
     assert set_section(text, "notes", "neu", PLACEHOLDER).endswith("## Notizen\n\nneu\n")
     assert set_section(text, "notes", "  ", PLACEHOLDER).endswith(f"## Notizen\n\n{PLACEHOLDER}\n")
     assert set_section("# A\n", "vision", "x", VISION) is None
