@@ -9,12 +9,16 @@ from pathlib import Path
 
 import pytest
 
+from custom_components.ha_auto_wiki.websocket import section_titles
+
 PANEL = Path(__file__).parent.parent / "custom_components" / "ha_auto_wiki" / "frontend" / "ha-auto-wiki-panel.js"
 pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="Node.js nicht installiert")
 
 
 def _node(code: str):
-    out = subprocess.run(["node", "-e", f"const m=require({json.dumps(str(PANEL))});{code}"], capture_output=True, text=True, check=True)
+    sections = json.dumps(section_titles(), ensure_ascii=False)
+    prelude = f"const m=require({json.dumps(str(PANEL))});m.setSections({sections});"
+    out = subprocess.run(["node", "-e", prelude + code], capture_output=True, text=True, check=True)
     return out.stdout.strip()
 
 

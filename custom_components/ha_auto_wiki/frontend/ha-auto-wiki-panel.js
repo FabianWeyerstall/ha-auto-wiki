@@ -226,9 +226,23 @@ function loadPrefs() {
 
 // „Einfach“-Ansicht: Technik für Fachleute bleibt ausgeblendet (nur Zweck, Ablauf, Zusammenhänge, Notfall).
 // Frühere Versionen konnten Abschnitte je Seitentyp umsortieren und ausblenden; das ist bewusst entfallen.
-const TECH_SECTIONS = ["technische-details", "technical-details", "eigenheiten", "quirks", "beteiligte-entitaeten", "entities-involved", "verbindungen", "connections"];
+// Abschnittsüberschriften (beide Sprachen) liefert der Server aus texts_de.py / texts_en.py (Feld „sections“).
+// So bricht nichts, wenn dort eine Überschrift umbenannt wird. Schlüssel: short, when, what, auto, tech, quirks, entities, notes, vision.
+let SECTIONS = {};
+function setSections(sections) {
+  SECTIONS = sections && typeof sections === "object" ? sections : {};
+}
+function sectionTitles(...names) {
+  return names.flatMap((n) => SECTIONS[n] || []);
+}
+function reEscape(text) {
+  return String(text).replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+function techSections() {
+  return [...sectionTitles("tech", "quirks", "entities").map(slug), slug(UI.de.local_graph), slug(UI.en.local_graph)];
+}
 function effectiveHidden(simple, extra) {
-  return simple ? [...TECH_SECTIONS, ...(extra || [])] : [];
+  return simple ? [...techSections(), ...(extra || [])] : [];
 }
 
 function renderMarkdown(md) {
@@ -476,9 +490,10 @@ function decoratePage(html, page, t, hidden = []) {
     const parts = [tile(t("flow_when"), flow.when || []), tile(t("flow_if"), flow.only_if || []), tile(t("flow_then"), flow.then || [])].filter(Boolean);
     tiles = `<div class="flowtiles" aria-label="${esc(t("flow_title"))}">${parts.join('<span class="arrow">→</span>')}</div>`;
   }
-  out = out.replace(/(<h2>(?:Kurz gesagt|In short)<\/h2>)([\s\S]*?)(?=<h2>|$)/, (_m, _h, body) => `<div class="sumcard"><b>${esc(t("short_label"))}</b>${body}</div>${tiles}`);
+  const alt = (...names) => sectionTitles(...names).map((x) => reEscape(esc(x))).join("|") || "(?!)";
+  out = out.replace(new RegExp(`(<h2>(?:${alt("short")})<\\/h2>)([\\s\\S]*?)(?=<h2>|$)`), (_m, _h, body) => `<div class="sumcard"><b>${esc(t("short_label"))}</b>${body}</div>${tiles}`);
   if (tiles && !out.includes("flowtiles")) out = out.replace(/(<h2>)/, `${tiles}$1`);
-  out = out.replace(/<h2>(Wann läuft sie\?|When does it run\?|Was passiert dann\?|What happens then\?|Automatisch erzeugte Beschreibung|Automatic description|Technische Details|Technical details)<\/h2>([\s\S]*?)(?=<h2>|$)/g,
+  out = out.replace(new RegExp(`<h2>(${alt("when", "what", "auto", "tech")})<\\/h2>([\\s\\S]*?)(?=<h2>|$)`, "g"),
     (_m, title, body) => `<details class="fold"><summary>${esc(title)}</summary>${body}</details>`);
   if (chips.length) {
     out = out.replace(/<p>(?:Status|State)\b[^<]*<\/p>/, "").replace(/<p><strong>(?:Labels?)\b[\s\S]*?<\/p>/, "");
@@ -534,12 +549,10 @@ function searchPages(pages, query, kind) {
 
 
 // ---------------------------------------------------------------- Notizen bearbeiten
-const SECTION_HEADINGS = { notes: ["Notizen", "Notes"], vision: ["Idee und Vision", "Idea and vision"] };
-
 // Inhalt eines vom Besitzer pflegbaren Abschnitts: „Notizen“ bis zum Ende, „Idee und Vision“ bis zur nächsten Überschrift.
 function sectionBody(text, section) {
-  for (const heading of SECTION_HEADINGS[section] || []) {
-    const m = new RegExp(`^## ${heading}[ \\t]*$`, "m").exec(text);
+  for (const heading of sectionTitles(section)) {
+    const m = new RegExp(`^## ${reEscape(heading)}[ \\t]*$`, "m").exec(text);
     if (!m) continue;
     const rest = text.slice(m.index + m[0].length);
     if (section === "notes") return rest.trim();
@@ -1133,6 +1146,7 @@ class HaAutoWikiPanel extends Base {
     } catch (err) {
       this._data = { pages: [], error: String(err?.message || err) };
     }
+    setSections(this._data.sections);
     this._pages = this._data.pages || [];
     this._byPath = new Map(this._pages.map((p) => [p.path, p]));
     this._graph = this._data.graph || { nodes: [], edges: [] };
@@ -2094,7 +2108,7 @@ class HaAutoWikiPanel extends Base {
   }
 
   _renderLocalGraph(page) {
-    this.$("#page").querySelector('section.sec[data-sec="verbindungen"], section.sec[data-sec="connections"]')?.remove();
+    this.$("#page").querySelector(`section.sec[data-sec="${slug(this.t("local_graph"))}"]`)?.remove();
     if (!page || page.kind !== "project") return;
     const g = localGraph(this._graph, page.title);
     if (!g || !g.neighbors.length) return;
@@ -2123,7 +2137,7 @@ class HaAutoWikiPanel extends Base {
       if (c && c.dataset.path && this._byPath.has(c.dataset.path.split("#")[0])) this._open(c.dataset.path);
     });
     const article = this.$("#page");
-    const tech = article.querySelector(':scope > section.sec[data-sec="technische-details"], :scope > section.sec[data-sec="technical-details"]');
+    const tech = sectionTitles("tech").map((x) => article.querySelector(`:scope > section.sec[data-sec="${slug(x)}"]`)).find(Boolean);
     article.insertBefore(card, tech || null);
   }
 
@@ -2503,5 +2517,5 @@ if (typeof customElements !== "undefined") {
   customElements.define("ha-auto-wiki-panel", HaAutoWikiPanel);
 }
 if (typeof module !== "undefined") {
-  module.exports = { resolveOpen, setupSteps, applyFormat, effectiveHidden, TECH_SECTIONS, glossarize, previewHtml, buildTree, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
+  module.exports = { resolveOpen, setupSteps, applyFormat, effectiveHidden, setSections, glossarize, previewHtml, buildTree, nodeTarget, isTopicNav, sectionToc, decoratePage, localGraph, sectionBody, editableText, renderMarkdown, searchPages, breadcrumbs, resolvePath, slug, UI, ICONS, KINDS, layoutGraph, visibleGraph, neighborsOf, NODE_KINDS, DEFAULT_KINDS };
 }

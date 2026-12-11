@@ -196,6 +196,18 @@ def _public_page(page: dict[str, Any]) -> dict[str, Any]:
     return out
 
 
+# Abschnitte, die das Panel erkennen muss (einklappen, ausblenden, bearbeiten), mit ihrem Textschlüssel.
+PANEL_SECTIONS = {
+    "short": "in_short", "when": "when_section", "what": "what_section", "auto": "auto_text", "tech": "technical",
+    "quirks": "quirks", "entities": "entities", "notes": "notes_heading", "vision": "ov_vision_heading",
+}
+
+
+def section_titles() -> dict[str, list[str]]:
+    """Überschriften in allen Sprachen, damit das Panel keine eigenen Kopien braucht."""
+    return {name: [TEXTS[lang][key] for lang in TEXTS] for name, key in PANEL_SECTIONS.items()}
+
+
 @websocket_api.websocket_command({vol.Required("type"): WS_TYPE_DATA})
 @callback
 def ws_get_data(hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict[str, Any]) -> None:
@@ -225,6 +237,7 @@ def ws_get_data(hass: HomeAssistant, connection: websocket_api.ActiveConnection,
             "setup": manager.hist.get("setup", "") if is_admin else "done",
             "setup_state": manager.setup_state() if is_admin else {},
             "labels": sorted(item.name for item in lr.async_get(hass).async_list_labels()),
+            "sections": section_titles(),
             "placeholders": {
                 "notes": [TEXTS[lang]["notes_placeholder"] for lang in TEXTS],
                 "vision": [TEXTS[lang]["ov_vision_placeholder"] for lang in TEXTS],
