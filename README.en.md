@@ -342,6 +342,6 @@ New layouts are provided as a pre-release first (test branch `beta/<name>`, tag 
 | `storage.py` | Writes files (in the executor), keeps notes, redacts secrets, cleans up |
 | `i18n.py` | Translator `t("key")` |
 | `texts_de.py`, `texts_en.py` | All texts, one file per language. Always add new texts to both (`tests/test_texts.py` checks for missing, duplicate and unused keys) |
-| `frontend/ha-auto-wiki-panel.js` | Sidebar panel without a build step |
+| `frontend/ha-auto-wiki-panel.js` | Sidebar panel without a build step. It recognises sections (technical, notes …) by the headings that `websocket.py` sends from the text files in the field `sections` |
 
 Tests: `pip install -r requirements_test.txt && pytest`. The mock data in `tests/mock_data.py` reproduces a grill thermometer project with 4 probes, target-value helpers, alarm switches, automations and a dashboard.
